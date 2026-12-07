@@ -27,7 +27,7 @@ func runTranscribe(_ path: String) -> Never {
     Task.detached {
         await warmConnectionAndWait()
         let t0 = monoNow()
-        let out = await transcribe(wav, keys: keys, startAt: start, note: {
+        let out = await transcribe(wav, keys: keys, startAt: start, language: Settings.load().language, note: {
             FileHandle.standardError.write(Data("\($0)\n".utf8))
         })
         let total = ms(since: t0)
@@ -140,7 +140,8 @@ if argv.contains("--clean") {
                         ("verdict", jstr("тиша — не відправляю"))]))
             exit(0)
         }
-        let out = await transcribe(wav, keys: keys, startAt: startIndex(keys, lastGood: lastGoodKeyTail()), note: { _ in })
+        let out = await transcribe(wav, keys: keys, startAt: startIndex(keys, lastGood: lastGoodKeyTail()),
+                                   language: Settings.load().language, note: { _ in })
         let raw = out.text ?? ""
         let c = Hallucinations.clean(raw, words: out.words, vad: vad)
         print(jobj([("file", jstr((path as NSString).lastPathComponent)), ("voiced_s", jnum(voiced, 2)),

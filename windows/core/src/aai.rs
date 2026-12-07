@@ -116,7 +116,14 @@ enum StepError {
 
 /// Розпізнає WAV. Ключі — у порядку файлу, починаючи з `start_at` (останній, що спрацював).
 /// `terms` — терміни словника (підказка keyterms_prompt). `note` — рядки для журналу.
-pub fn transcribe(wav: &[u8], keys: &[String], start_at: usize, terms: &[String], note: &dyn Fn(&str)) -> Outcome {
+pub fn transcribe(
+    wav: &[u8],
+    keys: &[String],
+    start_at: usize,
+    terms: &[String],
+    language: &str,
+    note: &dyn Fn(&str),
+) -> Outcome {
     if keys.is_empty() {
         return Outcome { failure: Some(Failure::NoKeys), ..Outcome::default() };
     }
@@ -125,7 +132,7 @@ pub fn transcribe(wav: &[u8], keys: &[String], start_at: usize, terms: &[String]
     while tried < keys.len() {
         let key = &keys[(start_at + tried) % keys.len()];
         let mut out = Outcome { key_tail: Some(key_tail(key)), ..Outcome::default() };
-        match pipeline(wav, key, terms, &mut out) {
+        match pipeline(wav, key, terms, language, &mut out) {
             Ok(()) => return out,
             Err(StepError::KeyRejected(why)) => {
                 note(&format!("ключ …{} не прийнято ({why}) — беру наступний", key_tail(key)));
@@ -148,7 +155,7 @@ pub fn transcribe(wav: &[u8], keys: &[String], start_at: usize, terms: &[String]
     Outcome { failure: Some(Failure::KeysRejected), ..Outcome::default() }
 }
 
-fn pipeline(wav: &[u8], key: &str, terms: &[String], out: &mut Outcome) -> Result<(), StepError> {
+fn pipeline(wav: &[u8], key: &str, terms: &[String], language: &str, out: &mut Outcome) -> Result<(), StepError> {
     let mut t = mono_now();
     let u = send(
         agent()
@@ -167,11 +174,11 @@ fn pipeline(wav: &[u8], key: &str, terms: &[String], out: &mut Outcome) -> Resul
     };
 
     t = mono_now();
+    // мова — та, що обрана в налаштуваннях (без автовизначення: воно плутало українську з російською)
     let mut job = json!({
         "audio_url": audio_url,
         "speech_models": ["universal-2"],
-        "language_detection": true,
-        "language_detection_options": {"expected_languages": ["ru", "uk"], "fallback_language": "auto"},
+        "language_code": if language == "ru" { "ru" } else { "uk" },
     });
     if !terms.is_empty() {
         job["keyterms_prompt"] = json!(terms);

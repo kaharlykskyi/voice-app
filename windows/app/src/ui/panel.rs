@@ -60,6 +60,8 @@ pub struct PanelModel {
     pub login: bool,
     pub vocabulary_size: usize,
     pub credit: Option<CreditCheck>,
+    /// мова диктовки: "uk" | "ru" (порожньо — типова, українська)
+    pub language: String,
     /// останні 6 символів ключа; None — ключа немає
     pub key_tail: Option<String>,
     pub copied_id: Option<String>,
@@ -87,6 +89,7 @@ pub enum Action {
     Retry(String),
     OpenHistory(Option<String>),
     SetTrigger(&'static str),
+    SetLanguage(&'static str),
     SetStyle(BarStyle),
     OpenDashboard,
     SaveCredit(f64),
@@ -516,6 +519,17 @@ fn settings_page(ui: &mut Ui, m: &mut PanelModel, out: &mut Vec<Action>) {
                 out.push(Action::EditKey);
             }
         });
+        let lang = if m.language == "ru" { "ru" } else { "uk" };
+        let note = if lang == "uk" {
+            "Українську розпізнає звичайна модель AssemblyAI: текст з'явиться за 2–4 с після кінця запису."
+        } else {
+            "Російську розпізнає модель для диктовки: текст з'являється майже одразу."
+        };
+        block(ui, "Мова диктовки", Some(note), |ui| {
+            if let Some(id) = segmented(ui, "language", &[("uk", "Українська"), ("ru", "Русский")], lang) {
+                out.push(Action::SetLanguage(if id == "ru" { "ru" } else { "uk" }));
+            }
+        });
         block(ui, "Словник", Some("Слова, які треба писати саме так: API, Shell, Laravel. Діє з наступної диктовки."), |ui| {
             let n = m.vocabulary_size as i64;
             let d = if n == 0 { "порожній".to_string() } else { format!("{n} {}", ua_plural(n, "термін", "терміни", "термінів")) };
@@ -732,7 +746,7 @@ fn stats_page(ui: &mut Ui, m: &mut PanelModel, store: &HistoryStore, out: &mut V
         ui.add_space(8.0);
         let limits = [
             (ph::GIFT, format!("{} дають один раз, вони не згорають", usd(FREE_CREDIT_USD))),
-            (ph::LIGHTNING, "До 2 хвилин звук іде під час запису, довше — файлом після «стоп»".to_string()),
+            (ph::LIGHTNING, "Російська: до 2 хвилин звук іде на сервер уже під час запису, довше — файлом після кінця запису".to_string()),
             (ph::TIMER, "До 10 хвилин на одну диктовку".to_string()),
             (ph::TAG, format!("Dictation {} за годину звуку, тиша теж рахується", usd(0.62))),
         ];

@@ -31,6 +31,7 @@ final class MenuModel: ObservableObject {
     @Published var vocabularySize = 0
     @Published var credit: CreditCheck?
     @Published var keyTail: String?                 // останні 6 символів ключа AssemblyAI; nil — ключа немає
+    @Published var language = Settings().language   // мова диктовки: "uk" | "ru"
     @Published var copiedId: String?
     @Published var page = MenuPage.main
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -42,6 +43,7 @@ struct MenuActions {
     var retry: (Entry) -> Void = { _ in }
     var openHistory: (Entry?) -> Void = { _ in }
     var setTrigger: (TriggerKey) -> Void = { _ in }
+    var setLanguage: (String) -> Void = { _ in }
     var setStyle: (BarStyle) -> Void = { _ in }
     var openDashboard: () -> Void = {}
     var checkCredit: () -> Void = {}
@@ -273,6 +275,14 @@ struct MenuView: View {
             SettingBlock(title: "Ключ AssemblyAI", note: model.keyTail == nil ? "Без ключа Voice не розпізнає голос." : nil) {
                 FieldButton(icon: "key.fill", title: model.keyTail.map { "Налаштовано · …\($0)" } ?? "Не налаштовано",
                             detail: model.keyTail == nil ? "Додати" : "Змінити", warn: model.keyTail == nil) { actions.setKey() }
+            }
+            SettingBlock(title: "Мова диктовки", note: model.language == "uk"
+                         ? "Українську розпізнає звичайна модель AssemblyAI: текст з'явиться за 2–4 с після кінця запису."
+                         : "Російську розпізнає модель для диктовки: текст з'являється майже одразу.") {
+                Segmented(options: [SegOption(id: "uk", title: "Українська"), SegOption(id: "ru", title: "Русский")],
+                          selected: model.language, reduceMotion: model.reduceMotion) { id in
+                    actions.setLanguage(id)
+                }
             }
             SettingBlock(title: "Словник", note: "Слова, які треба писати саме так: API, Shell, Laravel. Діє з наступної диктовки.") {
                 let n = model.vocabularySize

@@ -70,7 +70,9 @@ private enum StepError: Error {
 }
 
 /// Розпізнає WAV. Ключі — у порядку файлу, починаючи з `startAt` (останній, що спрацював).
-func transcribe(_ wav: Data, keys: [String], startAt: Int, note: @escaping (String) -> Void) async -> Outcome {
+/// `language` — мова диктовки ("uk" чи "ru"), без автовизначення: воно плутало українську з російською.
+func transcribe(_ wav: Data, keys: [String], startAt: Int, language: String = "uk",
+                note: @escaping (String) -> Void) async -> Outcome {
     guard !keys.isEmpty else { return Outcome(failure: .noKeys) }
     var retried = false
     var tried = 0
@@ -78,7 +80,7 @@ func transcribe(_ wav: Data, keys: [String], startAt: Int, note: @escaping (Stri
         let key = keys[(startAt + tried) % keys.count]
         var out = Outcome(keyTail: keyTail(key))
         do {
-            try await pipeline(wav, key: key, out: &out)
+            try await pipeline(wav, key: key, language: language, out: &out)
             return out
         } catch StepError.keyRejected(let why) {
             note("ключ …\(keyTail(key)) не прийнято (\(why)) — беру наступний")
@@ -101,7 +103,7 @@ func transcribe(_ wav: Data, keys: [String], startAt: Int, note: @escaping (Stri
     return Outcome(failure: .keysRejected)
 }
 
-private func pipeline(_ wav: Data, key: String, out: inout Outcome) async throws {
+private func pipeline(_ wav: Data, key: String, language: String, out: inout Outcome) async throws {
     var t = monoNow()
     var up = URLRequest(url: URL(string: apiBase + "/upload")!, timeoutInterval: 60)
     up.httpMethod = "POST"
@@ -116,7 +118,8 @@ private func pipeline(_ wav: Data, key: String, out: inout Outcome) async throws
     cr.httpMethod = "POST"
     cr.setValue(key, forHTTPHeaderField: "authorization")
     cr.setValue("application/json", forHTTPHeaderField: "content-type")
-    var job: [String: Any] = ["audio_url": audioURL, "speech_models": ["universal-2"], "language_detection": true, "language_detection_options": ["expected_languages": ["ru", "uk"], "fallback_language": "auto"]]
+    var job: [String: Any] = ["audio_url": audioURL, "speech_models": ["universal-2"],
+                              "language_code": language == "ru" ? "ru" : "uk"]
     let terms = Vocabulary.load().terms
     if !terms.isEmpty { job["keyterms_prompt"] = terms }
     let jobData = try JSONSerialization.data(withJSONObject: job)

@@ -9,6 +9,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 const DICTATION_HOST: &str = "https://dictation.assemblyai.com";
+/// Лише російська: Dictation не знає української (українська йде файлом через /v2/transcript, див. aai.rs).
 /// Дослівний текст: їхнє переписування мовною моделлю («fast» — найшвидше) викидає «окей» і подібне, його не беремо.
 /// Підказку словника теж не шлемо: на записах вона вписувала терміни туди, де їх не казали; словник діє замінами.
 const DICTATION_CONFIG: &str = r#"{"language_codes": ["ru"], "rewrite_mode": "fast", "sample_rate": 16000, "channels": 1}"#;

@@ -230,6 +230,7 @@ impl Controller {
         m.style = Some(BarStyle::by_id(&self.settings.style));
         m.sound_title = crate::model::sound_set(&self.settings.sound_set).title.to_string();
         m.credit = self.settings.credit.clone();
+        m.language = self.settings.language.clone();
         m.key_tail = load_keys().first().map(|k| key_tail(k));
         if self.copied_at.is_some_and(|t| t.elapsed() > Duration::from_millis(1500)) {
             m.copied_id = None;
@@ -344,19 +345,25 @@ impl Controller {
         }
         let file = voice_core::paths::audio_dir().join(format!("{id}.wav"));
         self.sounds.play(Cue::Start);
-        let live = Arc::new(LiveDictation::start(&keys[start_index(&keys, self.last_good_key.as_deref())]));
-        let l2 = live.clone();
-        self.recorder.set_chunk_sink(Some(Box::new(move |b: &[u8]| l2.feed(b))));
+        // Dictation (звук на сервер уже під час запису) знає російську, але не українську — українська йде файлом після «стоп»
+        let live = (self.settings.language == "ru")
+            .then(|| Arc::new(LiveDictation::start(&keys[start_index(&keys, self.last_good_key.as_deref())])));
+        if let Some(l) = &live {
+            let l2 = l.clone();
+            self.recorder.set_chunk_sink(Some(Box::new(move |b: &[u8]| l2.feed(b))));
+        }
         if let Err(e) = self.recorder.start(&file) {
             self.recorder.set_chunk_sink(None);
-            live.cancel();
+            if let Some(l) = &live {
+                l.cancel();
+            }
             vlog!("помилка мікрофона: {e}");
             let _ = std::fs::remove_file(&file);
             self.sounds.play(Cue::Error);
             self.bar.show(BarState::message("mic.slash.fill", BarTint::Warning, "Мікрофон не запустився", None), Some(3.0));
             return;
         }
-        self.live = Some(live);
+        self.live = live;
         self.phase = Phase::Recording;
         platform::set_recording(true);
         self.current = Some(id.clone());
@@ -457,12 +464,14 @@ impl Controller {
     fn recognize(&mut self, id: String, wav: Vec<u8>, audio_s: f64, live: Option<Arc<LiveDictation>>, t0: f64, retry: Option<bool>) {
         let keys = load_keys();
         let start = start_index(&keys, self.last_good_key.as_deref());
+        let lang = self.settings.language.clone();
         let n = self.notifier.clone();
         std::thread::spawn(move || {
             let send = |out: Outcome| n.send(UserEvent::Recognized { id: id.clone(), out: Box::new(out), t0, audio_s, retry });
             let terms = logic::vocabulary_terms(&logic::dictionary_text());
-            if keys.is_empty() {
-                return send(aai::transcribe(&wav, &keys, start, &terms, &|s| vlog!("{s}")));
+            // українська (і коли ключів немає) — одразу файлом: Dictation її не знає
+            if keys.is_empty() || lang != "ru" {
+                return send(aai::transcribe(&wav, &keys, start, &terms, &lang, &|s| vlog!("{s}")));
             }
             let key = live.as_ref().map(|l| l.key.clone()).unwrap_or_else(|| keys[start].clone());
             let got = |text: String| Outcome {
@@ -481,7 +490,7 @@ impl Controller {
                 Ok(t) => send(got(t)),
                 Err(why) => {
                     vlog!("Dictation: {why} — розпізнаю файлом");
-                    send(aai::transcribe(&wav, &keys, start, &terms, &|s| vlog!("{s}")))
+                    send(aai::transcribe(&wav, &keys, start, &terms, &lang, &|s| vlog!("{s}")))
                 }
             }
         });
@@ -904,6 +913,13 @@ impl Controller {
                     self.settings.save();
                     platform::set_trigger(id);
                     vlog!("клавіша: двічі {}", self.trigger().title);
+                }
+            }
+            Action::SetLanguage(l) => {
+                if l != self.settings.language && (l == "uk" || l == "ru") {
+                    self.settings.language = l.into();
+                    self.settings.save();
+                    vlog!("мова диктовки: {l}");
                 }
             }
             Action::SetStyle(s) => {

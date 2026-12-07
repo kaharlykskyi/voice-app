@@ -226,7 +226,7 @@ struct StatsPage: View {
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(Palette.paper.color.opacity(0.9))
             LimitRow(icon: "gift", text: "\(usd(freeCreditUsd)) дають один раз, вони не згорають")
-            LimitRow(icon: "bolt", text: "До 2 хвилин звук іде під час запису, довше — файлом після «стоп»")
+            LimitRow(icon: "bolt", text: "Російська: до 2 хвилин звук іде на сервер уже під час запису, довше — файлом після кінця запису")
             LimitRow(icon: "timer", text: "До 10 хвилин на одну диктовку")
             LimitRow(icon: "tag", text: "Dictation \(usd(Engine.dictation.pricePerHour)) за годину звуку, тиша теж рахується")
         }

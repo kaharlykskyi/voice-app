@@ -1,5 +1,5 @@
 //! settings.json — ті самі поля, що на Mac. Типові значення — ті, з якими Voice відшліфовано:
-//! двічі Alt (на Mac — Option), смужка «Хвиля», звуки «Тихі клацання» на 15 %.
+//! двічі Alt (на Mac — Option), смужка «Хвиля», звуки «Тихі клацання» на 15 %, мова диктовки — українська.
 use crate::time::{iso, parse_iso, Stamp};
 use serde_json::{json, Value};
 
@@ -20,6 +20,8 @@ pub struct Settings {
     pub sound_set: String,
     /// 0…1
     pub sound_volume: f64,
+    /// мова диктовки: "uk" — українська (типово), "ru" — російська
+    pub language: String,
     pub credit: Option<CreditCheck>,
 }
 
@@ -30,6 +32,7 @@ impl Default for Settings {
             style: "wave".into(),
             sound_set: "ticks".into(),
             sound_volume: 0.15,
+            language: "uk".into(),
             credit: None,
         }
     }
@@ -51,6 +54,9 @@ impl Settings {
         } else if o["sounds"].as_bool() == Some(false) {
             s.sound_set = "off".into();
         }
+        if let Some(v) = o["language"].as_str().filter(|v| *v == "uk" || *v == "ru") {
+            s.language = v.into();
+        }
         if let Some(v) = o["sound_volume"].as_f64() {
             s.sound_volume = v.clamp(0.0, 1.0);
         }
@@ -66,6 +72,7 @@ impl Settings {
             "style": self.style,
             "sound_set": self.sound_set,
             "sound_volume": (self.sound_volume * 100.0).round() / 100.0,
+            "language": self.language,
             "credit_usd": self.credit.as_ref().map(|c| (c.usd * 100.0).round() / 100.0),
             "credit_at": self.credit.as_ref().map(|c| iso(&c.at)),
         });

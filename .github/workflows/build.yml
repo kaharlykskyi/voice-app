@@ -29,7 +29,14 @@ jobs:
       - name: Build
         working-directory: windows
         run: cargo build --release -p voice
+      - name: Installer
+        working-directory: windows
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=1.1.0-dev" installer\voice.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: voice-exe
-          path: windows/target/release/voice.exe
+          name: Voice-Windows-Setup
+          path: windows/dist/Voice-Windows-Setup.exe

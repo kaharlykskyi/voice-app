@@ -188,6 +188,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if m.style != bar.model.style { m.style = bar.model.style }
         if m.soundTitle != sounds.set.title { m.soundTitle = sounds.set.title }
         if m.credit != settings.credit { m.credit = settings.credit }
+        if m.language != settings.language { m.language = settings.language }
         let tail = loadKeys().first.map(keyTail)
         if m.keyTail != tail { m.keyTail = tail }
     }
@@ -249,7 +250,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let file = audioDir + "/" + id + ".wav"
         sounds.play(.start)
         let keyList = loadKeys()
-        let session = keyList.isEmpty ? nil : LiveDictation(key: keyList[startIndex(keyList, lastGood: lastGoodKey)])
+        // Dictation (звук на сервер уже під час запису) знає російську, але не українську — українська йде файлом після «стоп»
+        let streaming = !keyList.isEmpty && settings.language == "ru"
+        let session = streaming ? LiveDictation(key: keyList[startIndex(keyList, lastGood: lastGoodKey)]) : nil
         recorder.setChunkSink(session.map { s in { s.feed($0) } })
         do {
             try recorder.start(file: file)
@@ -358,7 +361,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Не вдалося й так — файлом через /v2/transcript, як було від початку (там і перебір ключів).
     private func recognize(_ wav: Data, audioS: Double, live: LiveDictation?, done: @escaping (Outcome) -> Void) {
         let keyList = loadKeys()
-        guard !keyList.isEmpty else { return runTranscription(wav, done: done) }
+        guard !keyList.isEmpty, settings.language == "ru" else { return runTranscription(wav, done: done) }
         let key = live?.key ?? keyList[startIndex(keyList, lastGood: lastGoodKey)]
         let got = { (text: String) in done(Outcome(text: tidyText(text), keyTail: keyTail(key), engine: .dictation)) }
         let whole = { [weak self] in
@@ -390,8 +393,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func runTranscription(_ wav: Data, done: @escaping (Outcome) -> Void) {
         let keyList = loadKeys()
         let start = startIndex(keyList, lastGood: lastGoodKey)
+        let language = settings.language
         Task.detached {
-            let out = await transcribe(wav, keys: keyList, startAt: start, note: { log($0) })
+            let out = await transcribe(wav, keys: keyList, startAt: start, language: language, note: { log($0) })
             DispatchQueue.main.async { done(out) }
         }
     }
@@ -862,6 +866,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.history.show()
         }
         a.setTrigger = { [weak self] k in self?.applyTrigger(k.id) }
+        a.setLanguage = { [weak self] l in self?.applyLanguage(l) }
         a.setStyle = { [weak self] s in self?.applyStyle(s) }
         a.openDashboard = { [weak self] in
             self?.menuPanel.close(animated: false)
@@ -1088,6 +1093,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             bar.show(.message(icon: "wifi.slash", tint: .neutral, title: "Ключ збережено",
                               detail: "перевірю під час диктовки"), hideAfter: 3)
         }
+    }
+
+    private func applyLanguage(_ id: String) {
+        guard id != settings.language, id == "uk" || id == "ru" else { return }
+        settings.language = id
+        settings.save()
+        log("мова диктовки: \(id)")
+        refresh()
     }
 
     /// Залишок із кабінету AssemblyAI (API його не віддає): далі Voice рахує від цього числа.

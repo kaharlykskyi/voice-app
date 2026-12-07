@@ -222,13 +222,15 @@ func levelFromRMS(_ rms: Float) -> Float {
     return Float(min(1, max(0, (db + 52) / 40)))
 }
 
-/// Типові налаштування — ті, з якими Voice відшліфовано: двічі Option, смужка «Хвиля», звуки «Тики» на 15 %.
+/// Типові налаштування — ті, з якими Voice відшліфовано: двічі Option, смужка «Хвиля», звуки «Тики» на 15 %,
+/// мова диктовки — українська.
 /// Нова установка стартує саме з них; settings.json з'являється, щойно щось змінили в панелі.
 struct Settings {
     var trigger = "opt"        // див. TriggerKey
     var style = "wave"         // див. BarStyle
     var soundSet = "ticks"     // див. SoundSet
     var soundVolume = 0.15     // 0…1
+    var language = "uk"        // мова диктовки: "uk" — українська, "ru" — російська
     var credit: CreditCheck?   // залишок із кабінету AssemblyAI на мить звірки
 
     static func load() -> Settings {
@@ -239,6 +241,7 @@ struct Settings {
         if let v = o["style"] as? String { s.style = v }
         if let v = o["sound_set"] as? String { s.soundSet = v } else if o["sounds"] as? Bool == false { s.soundSet = "off" }
         if let v = (o["sound_volume"] as? NSNumber)?.doubleValue { s.soundVolume = min(1, max(0, v)) }
+        if let v = o["language"] as? String, v == "uk" || v == "ru" { s.language = v }
         if let v = (o["credit_usd"] as? NSNumber)?.doubleValue, let at = (o["credit_at"] as? String).flatMap(isoFormatter.date) {
             s.credit = CreditCheck(usd: v, at: at)
         }
@@ -247,7 +250,8 @@ struct Settings {
 
     func save() {
         let text = jobj([("trigger", jstr(trigger)), ("style", jstr(style)), ("sound_set", jstr(soundSet)),
-                         ("sound_volume", jnum(soundVolume, 2)), ("credit_usd", jnum(credit?.usd, 2)),
+                         ("sound_volume", jnum(soundVolume, 2)), ("language", jstr(language)),
+                         ("credit_usd", jnum(credit?.usd, 2)),
                          ("credit_at", jstr(credit.map { iso($0.at) }))], pretty: true)
         try? Data(text.utf8).write(to: URL(fileURLWithPath: settingsPath), options: .atomic)
     }
