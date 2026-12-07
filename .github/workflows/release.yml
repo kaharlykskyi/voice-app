@@ -1,6 +1,7 @@
 # Випуск: поставити мітку версії — і GitHub сам збере програми й викладе їх у Releases.
 #   git tag v1.0.0 && git push origin v1.0.0
-# Mac — Voice-macOS.dmg, Windows — Voice-Windows-Setup.exe (windows/, Rust).
+# GitHub збирає Windows (Voice-Windows-Setup.exe) і створює випуск; Voice-macOS.dmg збирається на Маці
+# (./release.sh vX.Y.Z — сертифікат випусків лежить там) і додається: gh release upload vX.Y.Z dist/Voice-macOS.dmg
 # Сталий підпис Mac (щоб дозволи не злітали після оновлень) — із секретів VOICE_CERT_P12 і VOICE_CERT_PASSWORD;
 # без них збірка однаково пройде, лише з підписом ad-hoc.
 name: release
@@ -13,24 +14,6 @@ permissions:
   contents: write
 
 jobs:
-  mac:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Toolchain
-        run: swiftc --version
-      - name: Build Voice-macOS.dmg
-        env:
-          VOICE_CERT_P12: ${{ secrets.VOICE_CERT_P12 }}
-          VOICE_CERT_PASSWORD: ${{ secrets.VOICE_CERT_PASSWORD }}
-        run: ./release.sh "$GITHUB_REF_NAME"
-      - name: Smoke test
-        run: build/Voice.app/Contents/MacOS/Voice --sounds "$RUNNER_TEMP/voice-sounds" > /dev/null
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac
-          path: dist/Voice-macOS.dmg
-
   windows:
     runs-on: windows-latest
     steps:
@@ -65,7 +48,7 @@ jobs:
           path: windows/dist/Voice-Windows-Setup.exe
 
   publish:
-    needs: [mac, windows]
+    needs: [windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

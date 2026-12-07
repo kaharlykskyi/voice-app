@@ -3978,7 +3978,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "voice"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "chrono",
  "cpal",
@@ -4003,7 +4003,7 @@ dependencies = [
 
 [[package]]
 name = "voice-bar"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "ab_glyph",
  "tiny-skia",
@@ -4011,7 +4011,7 @@ dependencies = [
 
 [[package]]
 name = "voice-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "caseless",
  "chrono",
