@@ -241,7 +241,7 @@ pub fn send_paste() {
                 wScan: unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16,
                 dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() },
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: hook::OWN_INPUT, // перехоплювач Voice свої натискання пропускає
             },
         },
     };

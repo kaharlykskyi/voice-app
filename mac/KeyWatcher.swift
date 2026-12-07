@@ -191,6 +191,12 @@ final class KeyWatcher {
         let code = e.getIntegerValueField(.keyboardEventKeycode)
         let mods = e.flags.intersection([.maskShift, .maskAlternate, .maskControl, .maskCommand])
         let repeated = e.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        if swallowUp.contains(code) {
+            // автоповтор клавіші, яку ми ковтаємо: ковтаємо до відпускання, навіть якщо запис уже скасовано чи
+            // Option відпущено (інакше повтори Esc чи ⌃V дійшли б до програми)
+            if repeated { return true }
+            swallowUp.remove(code)                            // нове натискання: відпускання попереднього загубилось
+        }
         lock.lock(); let recording = _recording; lock.unlock()
         if code == 53, mods.isEmpty, recording {              // Esc
             if !repeated { fire(.cancel) }
