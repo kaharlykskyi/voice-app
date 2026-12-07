@@ -1,5 +1,5 @@
 //! Мова інтерфейсу: українська (у коді), англійська й російська — з таблиць перекладів.
-//! Спільна таблиця i18n/strings.json (та сама, що в Mac-версії) і своя для Windows — i18n/strings-windows.json
+//! Спільна таблиця shared/i18n/strings.json (та сама, що в Mac-версії) і своя для Windows — shared/i18n/strings-windows.json
 //! (доповнює спільну й перекриває її): `{ "<український текст>": { "en": "…", "ru": "…" } }`.
 //! Немає перекладу — показується український текст, тож порожньо не буває ніколи.
 //!
@@ -16,7 +16,7 @@ use voice_core::time::Stamp;
 /// Спільна таблиця (build.rs кладе її в OUT_DIR; якщо файлу ще немає — `{}`).
 const SHARED: &str = include_str!(concat!(env!("OUT_DIR"), "/strings.json"));
 /// Переклади лише для Windows (те, чого немає в Mac-версії: Ctrl, Windows, трей…).
-const WINDOWS: &str = include_str!("../../../i18n/strings-windows.json");
+const WINDOWS: &str = include_str!("../../../shared/i18n/strings-windows.json");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Lang {

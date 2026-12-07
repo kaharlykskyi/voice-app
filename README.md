@@ -31,7 +31,14 @@
 
 ## Для розробки
 
-Mac-версія — Swift (тут, у корені; зібрати й поставити: `./install.sh`). Windows-версія — Rust ([windows/](windows/README.md)). Нова версія: `git tag vX.Y.Z && git push origin vX.Y.Z`, GitHub збирає обидва файли й викладає їх у Releases.
+| Тека | Що там |
+|---|---|
+| [`mac/`](mac) | Mac-версія, Swift. Зібрати й поставити: `mac/install.sh` |
+| [`windows/`](windows/README.md) | Windows-версія, Rust |
+| [`shared/i18n/`](shared/i18n) | переклади інтерфейсу (українська, English, русский) для обох версій |
+| [`shared/ported/`](shared/ported) | логіка, перенесена зі Swift на Rust за допомогою [rust-anything](https://github.com/erkamyaman/rust-anything) і звірена з оригіналом |
+
+Нова версія: `git tag vX.Y.Z && git push origin vX.Y.Z`. GitHub збирає Windows-встановлювач і створює випуск; `.dmg` збирає `mac/release.sh vX.Y.Z` і додає `gh release upload vX.Y.Z mac/dist/Voice-macOS.dmg`.
 
 ## Ліцензія
 

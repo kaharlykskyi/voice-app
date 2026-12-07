@@ -109,7 +109,7 @@ if [[ -n "${VOICE_VERSION:-}" ]]; then
 fi
 cp AppIcon.icns "$BUILT/Contents/Resources/AppIcon.icns"
 # тексти інтерфейсу англійською й російською (спільна таблиця з Windows-версією)
-cp i18n/strings.json "$BUILT/Contents/Resources/strings.json"
+cp ../shared/i18n/strings.json "$BUILT/Contents/Resources/strings.json"
 
 # --- Підпис -----------------------------------------------------------------------------
 # macOS прив'язує дозволи (Мікрофон, Універсальний доступ) до підпису. З ad-hoc кожне перезбирання

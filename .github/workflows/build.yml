@@ -13,10 +13,10 @@ jobs:
       - name: Toolchain
         run: swiftc --version
       - name: Build
-        run: VOICE_ADHOC=1 ./install.sh --build
+        run: VOICE_ADHOC=1 ./mac/install.sh --build
       - name: Smoke test (export sounds without UI)
         run: |
-          build/Voice.app/Contents/MacOS/Voice --sounds "$RUNNER_TEMP/voice-sounds" > /dev/null
+          mac/build/Voice.app/Contents/MacOS/Voice --sounds "$RUNNER_TEMP/voice-sounds" > /dev/null
           ls "$RUNNER_TEMP/voice-sounds" | wc -l
 
   windows:

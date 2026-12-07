@@ -1,6 +1,6 @@
 {
   "schema": "rust-anything/bridge@1",
-  "root": "../..",
+  "root": "../../../mac",
   "unit": "Vocabulary.swift",
   "language": "swift",
   "kind": "ffi",

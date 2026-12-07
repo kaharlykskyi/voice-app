@@ -1,5 +1,5 @@
 //! Значок і опис у Voice.exe (лише коли збираємо на Windows для Windows — там є rc.exe)
-//! і спільна таблиця перекладів i18n/strings.json (її пише Mac-версія; поки її немає — порожня таблиця).
+//! і спільна таблиця перекладів shared/i18n/strings.json (її пише Mac-версія; поки її немає — порожня таблиця).
 fn main() {
     println!("cargo:rerun-if-changed=assets/voice.ico");
     shared_strings();
@@ -16,10 +16,10 @@ fn main() {
     }
 }
 
-/// ../../i18n/strings.json → $OUT_DIR/strings.json (i18n.rs вбудовує його через include_str!).
+/// ../../shared/i18n/strings.json → $OUT_DIR/strings.json (i18n.rs вбудовує його через include_str!).
 fn shared_strings() {
-    let src = std::path::Path::new("../../i18n/strings.json");
-    println!("cargo:rerun-if-changed=../../i18n/strings.json");
+    let src = std::path::Path::new("../../shared/i18n/strings.json");
+    println!("cargo:rerun-if-changed=../../shared/i18n/strings.json");
     println!("cargo:rerun-if-changed=../../i18n");
     let text = std::fs::read_to_string(src).unwrap_or_else(|_| {
         println!("cargo:warning=i18n/strings.json немає — спільних перекладів не буде, лише i18n/strings-windows.json");
