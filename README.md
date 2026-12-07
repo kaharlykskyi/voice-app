@@ -1,5 +1,10 @@
 # Voice
 
+[![Остання версія](https://img.shields.io/github/v/release/kaharlykskyi/voice-app?label=%D0%B2%D0%B5%D1%80%D1%81%D1%96%D1%8F&color=ff9a3c)](https://github.com/kaharlykskyi/voice-app/releases/latest)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-1b1b1e?logo=apple)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-1b1b1e?logo=windows)
+[![Ліцензія MIT](https://img.shields.io/badge/%D0%BB%D1%96%D1%86%D0%B5%D0%BD%D0%B7%D1%96%D1%8F-MIT-ff9a3c)](LICENSE)
+
 Диктовка для Mac і Windows. Двічі натискаєш клавішу, говориш, натискаєш ще раз, і текст з'являється там, де стоїть курсор: у браузері, месенджері, терміналі, будь-де. Голос розпізнає сервіс AssemblyAI. Voice зберігає всі диктовки в історії й не губить запис, навіть якщо пропав інтернет.
 
 ## Що потрібно
@@ -27,3 +32,7 @@
 ## Для розробки
 
 Mac-версія — Swift (тут, у корені; зібрати й поставити: `./install.sh`). Windows-версія — Rust ([windows/](windows/README.md)). Нова версія: `git tag vX.Y.Z && git push origin vX.Y.Z`, GitHub збирає обидва файли й викладає їх у Releases.
+
+## Ліцензія
+
+Voice безкоштовний і відкритий, під ліцензією [MIT](LICENSE). Користуйся, змінюй і поширюй як хочеш, зокрема в комерційних проєктах. Єдина умова: збережи текст ліцензії. Програма надається «як є», без гарантій.
