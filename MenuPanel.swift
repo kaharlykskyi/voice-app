@@ -85,6 +85,9 @@ struct MenuView: View {
     var snapshot = false
 
     static let width: CGFloat = 360
+    /// Налаштування — ширші, у дві колонки (щоб не були вищі за екран).
+    static let wideWidth: CGFloat = 660
+    static func width(for page: MenuPage) -> CGFloat { page == .settings ? wideWidth : width }
 
     /// Що показує панель: розпізнані й нерозпізнані диктовки (без тиші, скасованих і тих, що ще йдуть).
     static func takes(_ entries: [Entry], limit: Int = 5) -> [Entry] {
@@ -102,7 +105,7 @@ struct MenuView: View {
             header
             switch model.page {
             case .main: mainPage.transition(.opacity)
-            case .settings: FitScroll(maxHeight: model.maxBody, snapshot: snapshot) { settingsPage }.transition(.opacity)
+            case .settings: settingsPage.transition(.opacity)
             case .stats:
                 FitScroll(maxHeight: model.maxBody, snapshot: snapshot) {
                     StatsPage(stats: UsageStats(store.entries, credit: model.credit), openDashboard: actions.openDashboard,
@@ -112,7 +115,7 @@ struct MenuView: View {
             }
             footer
         }
-        .frame(width: Self.width)
+        .frame(width: Self.width(for: model.page))
         .background(MenuBackdrop())
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.paper.color.opacity(0.1)))
@@ -278,59 +281,66 @@ struct MenuView: View {
     // MARK: Налаштування
 
     private var settingsPage: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            SettingBlock(title: "Ключ AssemblyAI", note: model.keyTail == nil ? "Без ключа Voice не розпізнає голос." : nil) {
-                FieldButton(icon: "key.fill", title: model.keyTail.map { "Налаштовано · …\($0)" } ?? "Не налаштовано",
-                            detail: model.keyTail == nil ? "Додати" : "Змінити", warn: model.keyTail == nil) { actions.setKey() }
-            }
-            SettingBlock(title: "Мова диктовки", note: model.language == "uk"
-                         ? "Українську розпізнає звичайна модель AssemblyAI: текст з'явиться за 2–4 с після кінця запису."
-                         : "Російську розпізнає модель для диктовки: текст з'являється майже одразу.") {
-                Segmented(options: [SegOption(id: "uk", title: "Українська"), SegOption(id: "ru", title: "Русский")],
-                          selected: model.language, reduceMotion: model.reduceMotion) { id in
-                    actions.setLanguage(id)
+        let col = (Self.wideWidth - 32 - 24) / 2
+        return HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 18) {
+                SettingBlock(title: "Ключ AssemblyAI", note: model.keyTail == nil ? "Без ключа Voice не розпізнає голос." : nil) {
+                    FieldButton(icon: "key.fill", title: model.keyTail.map { "Налаштовано · …\($0)" } ?? "Не налаштовано",
+                                detail: model.keyTail == nil ? "Додати" : "Змінити", warn: model.keyTail == nil) { actions.setKey() }
+                }
+                SettingBlock(title: "Мова диктовки", note: model.language == "uk"
+                             ? "Українську розпізнає звичайна модель AssemblyAI: текст з'явиться за 2–4 с після кінця запису."
+                             : "Російську розпізнає модель для диктовки: текст з'являється майже одразу.") {
+                    Segmented(options: [SegOption(id: "uk", title: "Українська"), SegOption(id: "ru", title: "Русский")],
+                              selected: model.language, reduceMotion: model.reduceMotion) { id in
+                        actions.setLanguage(id)
+                    }
+                }
+                SettingBlock(title: "Словник", note: "Слова, які треба писати саме так: API, Shell, Laravel. Діє з наступної диктовки.") {
+                    let n = model.vocabularySize
+                    FieldButton(icon: "character.book.closed.fill", title: "Відкрити словник",
+                                detail: n == 0 ? "порожній" : "\(n) \(uaPlural(n, "термін", "терміни", "термінів"))") { actions.openVocabulary() }
+                }
+                SettingBlock(title: "Клавіша для диктовки", note: "Двічі — почати, ще раз — зупинити.") {
+                    Segmented(options: TriggerKey.all.map { SegOption(id: $0.id, title: $0.shortTitle) },
+                              selected: model.trigger.id, reduceMotion: model.reduceMotion) { id in
+                        actions.setTrigger(TriggerKey.byId(id))
+                    }
                 }
             }
-            SettingBlock(title: "Словник", note: "Слова, які треба писати саме так: API, Shell, Laravel. Діє з наступної диктовки.") {
-                let n = model.vocabularySize
-                FieldButton(icon: "character.book.closed.fill", title: "Відкрити словник",
-                            detail: n == 0 ? "порожній" : "\(n) \(uaPlural(n, "термін", "терміни", "термінів"))") { actions.openVocabulary() }
-            }
-            SettingBlock(title: "Клавіша для диктовки", note: "Двічі — почати, ще раз — зупинити.") {
-                Segmented(options: TriggerKey.all.map { SegOption(id: $0.id, title: $0.shortTitle) },
-                          selected: model.trigger.id, reduceMotion: model.reduceMotion) { id in
-                    actions.setTrigger(TriggerKey.byId(id))
+            .frame(width: col, alignment: .leading)
+            VStack(alignment: .leading, spacing: 18) {
+                SettingBlock(title: "Вигляд смужки", note: "Натисни — і смужка покажеться внизу екрана.") {
+                    Segmented(options: BarStyle.allCases.map { SegOption(id: $0.rawValue, title: $0.title) },
+                              selected: model.style.rawValue, reduceMotion: model.reduceMotion) { raw in
+                        if let s = BarStyle(rawValue: raw) { actions.setStyle(s) }
+                    }
+                }
+                SettingBlock(title: "Звуки", note: nil) {
+                    FieldButton(title: model.soundTitle.isEmpty ? "Обрати" : model.soundTitle,
+                                detail: "Послухати всі") { actions.openSounds() }
+                }
+                SettingBlock(title: "Запуск", note: model.login == .requiresApproval
+                             ? "Увімкни Voice у System Settings → General → Login Items." : nil) {
+                    Segmented(options: [SegOption(id: "on", title: "Разом із Маком"), SegOption(id: "off", title: "Вручну")],
+                              selected: model.login == .enabled || model.login == .requiresApproval ? "on" : "off",
+                              reduceMotion: model.reduceMotion) { id in
+                        actions.setLaunchAtLogin(id == "on")
+                    }
+                }
+                SettingBlock(title: "Записи", note: "Звук диктовок зберігається, щоб їх можна було прослухати чи розпізнати ще раз. "
+                             + "Старший за 14 днів видаляється сам; текст лишається в історії.") {
+                    FieldButton(icon: "waveform",
+                                title: model.audioFiles == 0 ? "Звук диктовок · порожньо" : "Звук диктовок · \(fileSize(model.audioBytes))",
+                                detail: model.audioFiles == 0 ? "" : "Видалити") {
+                        if model.audioFiles > 0 { actions.deleteAudio() }
+                    }
+                }
+                SettingBlock(title: "Видалити Voice", note: nil) {
+                    FieldButton(icon: "trash", title: "Видалити Voice з цього Мака", detail: "", warn: true) { actions.uninstall() }
                 }
             }
-            SettingBlock(title: "Вигляд смужки", note: "Натисни — і смужка покажеться внизу екрана.") {
-                Segmented(options: BarStyle.allCases.map { SegOption(id: $0.rawValue, title: $0.title) },
-                          selected: model.style.rawValue, reduceMotion: model.reduceMotion) { raw in
-                    if let s = BarStyle(rawValue: raw) { actions.setStyle(s) }
-                }
-            }
-            SettingBlock(title: "Звуки", note: nil) {
-                FieldButton(title: model.soundTitle.isEmpty ? "Обрати" : model.soundTitle,
-                            detail: "Послухати всі") { actions.openSounds() }
-            }
-            SettingBlock(title: "Запуск", note: model.login == .requiresApproval
-                         ? "Увімкни Voice у System Settings → General → Login Items." : nil) {
-                Segmented(options: [SegOption(id: "on", title: "Разом із Маком"), SegOption(id: "off", title: "Вручну")],
-                          selected: model.login == .enabled || model.login == .requiresApproval ? "on" : "off",
-                          reduceMotion: model.reduceMotion) { id in
-                    actions.setLaunchAtLogin(id == "on")
-                }
-            }
-            SettingBlock(title: "Записи", note: "Звук диктовок зберігається, щоб їх можна було прослухати чи розпізнати ще раз. "
-                         + "Старший за 14 днів видаляється сам; текст лишається в історії.") {
-                FieldButton(icon: "waveform",
-                            title: model.audioFiles == 0 ? "Звук диктовок · порожньо" : "Звук диктовок · \(fileSize(model.audioBytes))",
-                            detail: model.audioFiles == 0 ? "" : "Видалити") {
-                    if model.audioFiles > 0 { actions.deleteAudio() }
-                }
-            }
-            SettingBlock(title: "Видалити Voice", note: nil) {
-                FieldButton(icon: "trash", title: "Видалити Voice з цього Мака", detail: "", warn: true) { actions.uninstall() }
-            }
+            .frame(width: col, alignment: .leading)
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
@@ -773,9 +783,12 @@ private func oneLine(_ s: String?) -> String {
 
 // MARK: - Панель на екрані
 
-private struct MenuHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+private struct MenuSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let n = nextValue()
+        value = CGSize(width: max(value.width, n.width), height: max(value.height, n.height))
+    }
 }
 
 /// Панель стає ключовою (для Esc), але не активує Voice — програма під нею лишається попереду.
@@ -800,6 +813,8 @@ final class MenuPanelController {
     private var gen = 0
     private var top: CGFloat = 0
     private var lastHeight: CGFloat = 470
+    private var anchorX: CGFloat = 0
+    private var visible = NSRect(x: 0, y: 0, width: 1440, height: 875)
     private(set) var isOpen = false
     private(set) var closedAt = -10.0
     /// Прямокутник значка в смужці меню (координати екрана).
@@ -823,13 +838,12 @@ final class MenuPanelController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         let root = VStack(spacing: 0) {
             MenuView(model: model, store: store, ui: ui, actions: actions)
-                .fixedSize(horizontal: false, vertical: true)
-                .background(GeometryReader { g in Color.clear.preference(key: MenuHeightKey.self, value: g.size.height) })
+                .fixedSize(horizontal: true, vertical: true)
+                .background(GeometryReader { g in Color.clear.preference(key: MenuSizeKey.self, value: g.size) })
             Spacer(minLength: 0)
         }
-        .frame(width: MenuView.width)
-        .onPreferenceChange(MenuHeightKey.self) { [weak self] h in
-            DispatchQueue.main.async { self?.fit(h) }
+        .onPreferenceChange(MenuSizeKey.self) { [weak self] size in
+            DispatchQueue.main.async { self?.fit(size) }
         }
         host = NSHostingView(rootView: AnyView(root))
         host.sizingOptions = [.intrinsicContentSize]
@@ -854,7 +868,9 @@ final class MenuPanelController {
         let screen = NSScreen.screens.first { $0.frame.intersects(a) } ?? NSScreen.main ?? NSScreen.screens.first
         let vf = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 875)
         model.maxBody = max(240, vf.height - 12 - 92 - 8)        // шапка 50 і низ 42
-        let w = MenuView.width
+        anchorX = a.minX
+        visible = vf
+        let w = MenuView.width(for: model.page)
         let fit = host.fittingSize.height
         let h = min(fit > 120 ? fit : lastHeight, vf.height - 12)
         top = min(a.minY, vf.maxY) - 6
@@ -907,14 +923,18 @@ final class MenuPanelController {
     }
 
     /// Вміст змінив висоту — підігнати панель, тримаючи верхній край під смужкою меню.
-    private func fit(_ h: CGFloat) {
-        guard h > 120 else { return }
+    /// Вміст змінив розмір (інша сторінка) — підігнати панель, тримаючи верхній край під смужкою меню
+    /// і не виходячи за край екрана.
+    private func fit(_ size: CGSize) {
+        let h = min(size.height, visible.height - 12), w = size.width
+        guard h > 120, w > 100 else { return }
         lastHeight = h
         guard isOpen else { return }
         var f = panel.frame
-        guard abs(f.height - h) > 0.5 else { return }
+        guard abs(f.height - h) > 0.5 || abs(f.width - w) > 0.5 else { return }
+        f.origin.x = max(visible.minX + 8, min(anchorX - 12, visible.maxX - w - 8))
         f.origin.y = top - h
-        f.size.height = h
+        f.size = CGSize(width: w, height: h)
         panel.setFrame(f, display: true)
         panel.invalidateShadow()
     }
