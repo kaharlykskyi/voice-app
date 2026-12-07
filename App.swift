@@ -5,6 +5,7 @@
 // повторить сам. Впала програма посеред запису — при наступному запуску запис полагодиться і чекатиме в історії.
 // Записи не ростуть без краю: понад ліміт (типово 300 МБ) найстаріші видаляються самі (AudioCleanup.swift).
 // Без ключа AssemblyAI Voice на старті показує вікно першого ключа (Onboarding.swift) і нічого іншого не робить.
+// Оновлення: Voice сам дивиться, чи є новіша версія, і ставить її на «Оновити» (Updater.swift).
 import AppKit
 import AVFoundation
 import ApplicationServices
@@ -57,6 +58,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var tapFailLogged = false
     private var pathMonitor: NWPathMonitor?
     private var online = true
+    private let updateModel = UpdateModel()
+    private var updater: Updater!
+    private var keyStates: [String: KeyState] = [:]   // ключ → результат останньої перевірки (поки Voice працює)
+    private var keyRecheck: Set<String> = []          // не перевірились (немає зв'язку) — ще раз, коли відкриють налаштування
 
     private var trigger: TriggerKey { TriggerKey.byId(settings.trigger) }
 
@@ -89,7 +94,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if self.sounds.set != .off { self.soundLab.play(self.sounds.set, .start) }
         }
         settingsModel.audioLimitMb = settings.audioLimitMb
-        settingsWindow = SettingsWindowController(model: settingsModel, lab: soundLab, actions: settingsActions())
+        updater = Updater(model: updateModel)
+        updater.isIdle = { [weak self] in self?.phase == .idle }
+        updater.installed = { [weak self] v in self?.restartIntoUpdate(v) }
+        settingsWindow = SettingsWindowController(model: settingsModel, lab: soundLab, actions: settingsActions(), update: updateModel)
         bar = BarController()
         bar.model.style = BarStyle(rawValue: settings.style) ?? .wave
         history = HistoryWindowController(store: store, ui: historyUI, actions: historyActions(),
@@ -118,7 +126,32 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             log("ключа AssemblyAI немає — показую вікно першого ключа")
             showOnboarding()
         }
+        announceUpdate()
+        updater.start()
     }
+
+    // MARK: - Оновлення
+
+    /// Перший запуск після оновлення — «Оновлено до …» (раз).
+    private func announceUpdate() {
+        guard let from = takeUpdatedFrom(), compareVersions(from, updateModel.current) != 0 else { return }
+        log("оновлено: \(from) → \(updateModel.current)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.phase == .idle else { return }
+            self.bar.show(.message(icon: "checkmark", tint: .success, title: T("Оновлено до {0}", self.updateModel.current), detail: nil),
+                          hideAfter: 3)
+        }
+    }
+
+    /// Нова версія вже на місці (Voice вільний): запам'ятати, з якої оновились, запустити нову й вийти.
+    private func restartIntoUpdate(_ version: String) {
+        rememberUpdatedFrom(updateModel.current)
+        log("оновлення: поставлено \(version), перезапускаю")
+        relaunchWhenGone(Bundle.main.bundlePath)
+        quit()
+    }
+
+    @objc private func updateFromMenu() { updater.install() }
 
     /// Головного меню не видно (програма живе в смужці меню), але без нього ⌘V/⌘C/⌘A не працюють
     /// у полях вводу — зокрема в полі ключа AssemblyAI.
@@ -185,10 +218,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if m.micOK != micOK { m.micOK = micOK }
         if m.trigger != trigger { m.trigger = trigger }
         if m.credit != settings.credit { m.credit = settings.credit }
-        let tail = loadKeys().first.map(keyTail)
+        let keyList = loadKeys()
+        let tail = keyList.first.map(keyTail)
         if m.keyTail != tail { m.keyTail = tail }
         let s = settingsModel
-        if s.keyTail != tail { s.keyTail = tail }
+        let rows = keyRows(keyList)
+        if s.keys != rows { s.keys = rows }
+        switch s.keyEdit {
+        case .edit(let i), .confirmDelete(let i): if i >= rows.count { s.keyEdit = .none }   // keys.txt змінили руками
+        default: break
+        }
         if s.trigger != trigger { s.trigger = trigger }
         if s.language != settings.language { s.language = settings.language }
         if s.uiLanguage != settings.uiLanguage { s.uiLanguage = settings.uiLanguage }
@@ -843,7 +882,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         menu.autoenablesItems = false
         menu.delegate = self
-        menuPanel = MenuPanelController(model: menuModel, store: store, ui: historyUI, actions: menuActions())
+        menuPanel = MenuPanelController(model: menuModel, store: store, ui: historyUI, actions: menuActions(), update: updateModel)
         menuPanel.anchor = { [weak self] in
             guard let b = self?.item.button, let w = b.window else { return nil }
             return w.convertToScreen(b.convert(b.bounds, to: nil))
@@ -1008,6 +1047,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.cancelRecording()
             self?.menuPanel.close()
         }
+        a.update = { [weak self] in self?.updater.install() }
+        a.openReleasePage = { [weak self] in
+            self?.menuPanel.close(animated: false)
+            self?.updater.openReleasePage()
+        }
         a.quit = { [weak self] in self?.quit() }
         return a
     }
@@ -1016,6 +1060,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func rebuildMenu() {
         menu.removeAllItems()
+        if let r = updateModel.release {
+            menu.addItem(action(T("Оновити до {0}", r.version), #selector(updateFromMenu), enabled: !updateModel.busy))
+            menu.addItem(.separator())
+        }
         let title = NSMenuItem(title: "Voice", action: nil, keyEquivalent: "")
         title.attributedTitle = NSAttributedString(string: "Voice", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .bold)])
         title.isEnabled = false
@@ -1117,15 +1165,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuPanel.close(animated: false)
         if let o = onboarding, o.isOpen { o.show(); return }
         let m = settingsModel
-        if !settingsWindow.isOpen { m.keyCheck = .none }
+        if !settingsWindow.isOpen {
+            m.keyEdit = .none
+            m.keyInput = ""
+            m.keyOffline = false
+            for k in keyRecheck where loadKeys().contains(k) { checkKeyNow(k) }
+        }
         syncMenuModel()
         m.vocabularySize = Vocabulary.load().terms.count
         m.login = SMAppService.mainApp.status
         updateAudioUsage(force: true)
-        if m.keyInput.isEmpty {
-            let clip = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if looksLikeKey(clip) && keyTail(clip) != loadKeys().first.map(keyTail) { m.keyInput = clip }
-        }
+        // ключів немає — поле одразу відкрите: ключ із буфера — туди
+        if loadKeys().isEmpty && m.keyInput.isEmpty { m.keyInput = clipboardKey() ?? "" }
         settingsWindow.show(section)
     }
     @objc private func pasteLastMenu() { pasteLast() }
@@ -1171,14 +1222,77 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let u = URL(string: assemblyKeysURL) { NSWorkspace.shared.open(u) }
     }
 
-    /// «Зберегти» у вікні налаштувань: ключ — першим у keys.txt, далі перевірка в AssemblyAI;
-    /// відповідь — під полем ключа.
+    // MARK: - Ключі AssemblyAI (налаштування → «Ключі AssemblyAI»)
+
+    /// Рядки списку ключів: стан — з останньої перевірки; ключ останньої вдалої диктовки теж «працює».
+    private func keyRows(_ list: [String]) -> [KeyRow] {
+        list.enumerated().map { i, k in
+            var st = keyStates[k] ?? .unknown
+            if st == .unknown, let g = lastGoodKey, keyTail(k) == g { st = .works }
+            return KeyRow(index: i, tail: keyTail(k), state: st)
+        }
+    }
+
+    /// Ключ AssemblyAI у буфері, якого ще немає в списку (його — одразу в поле).
+    private func clipboardKey() -> String? {
+        let clip = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return looksLikeKey(clip) && !loadKeys().contains(clip) ? clip : nil
+    }
+
+    /// keys.txt — лише для власника, по ключу в рядку.
+    private func writeKeys(_ list: [String]) {
+        let fm = FileManager.default
+        try? fm.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
+        let text = list.isEmpty ? "" : list.joined(separator: "\n") + "\n"
+        fm.createFile(atPath: keysPath, contents: Data(text.utf8), attributes: [.posixPermissions: 0o600])
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: keysPath)
+    }
+
+    /// «Додати ключ» / олівець: відкрити поле в цьому рядку.
+    private func startKeyEdit(_ e: KeyEdit) {
+        settingsModel.keyInput = clipboardKey() ?? ""
+        settingsModel.keyEdit = e
+    }
+
+    /// «Зберегти»: заміна — на тому самому місці, новий — у кінець (без повторів). Далі перевірка в AssemblyAI.
     private func saveKey(_ key: String) {
-        saveKeyFirst(key)
-        lastGoodKey = keyTail(key)
-        log("ключ AssemblyAI збережено (…\(keyTail(key)))")
+        var list = loadKeys()
+        if case .edit(let i) = settingsModel.keyEdit, i < list.count {
+            let old = list[i]
+            list[i] = key
+            list = list.enumerated().filter { $0.offset == i || $0.element != key }.map { $0.element }
+            keyStates[old] = nil
+            keyRecheck.remove(old)
+            if lastGoodKey == keyTail(old) { lastGoodKey = keyTail(key) }
+            log("ключ AssemblyAI замінено: …\(keyTail(old)) → …\(keyTail(key))")
+        } else {
+            if !list.contains(key) { list.append(key) }
+            if list.count == 1 { lastGoodKey = keyTail(key) }
+            log("ключ AssemblyAI додано (…\(keyTail(key)))")
+        }
+        writeKeys(list)
+        settingsModel.keyEdit = .none
         settingsModel.keyInput = ""
-        settingsModel.keyCheck = .checking
+        settingsModel.keyOffline = false
+        checkKeyNow(key)
+    }
+
+    /// Кошик → «Так»: прибрати ключ (останній не прибирається).
+    private func deleteKey(_ i: Int) {
+        var list = loadKeys()
+        settingsModel.keyEdit = .none
+        guard list.count > 1, i < list.count else { refresh(); return }
+        let k = list.remove(at: i)
+        keyStates[k] = nil
+        keyRecheck.remove(k)
+        if lastGoodKey == keyTail(k) { lastGoodKey = nil }
+        writeKeys(list)
+        log("ключ AssemblyAI видалено (…\(keyTail(k)))")
+        refresh()
+    }
+
+    private func checkKeyNow(_ key: String) {
+        keyStates[key] = .checking
         refresh()
         let report: (Bool?) -> Void = { [weak self] ok in self?.keyChecked(key, ok) }
         Task.detached {
@@ -1189,13 +1303,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func keyChecked(_ key: String, _ ok: Bool?) {
         log("перевірка ключа …\(keyTail(key)): \(ok.map { $0 ? "працює" : "не прийнято" } ?? "не з'ясовано")")
-        // поки перевіряли, могли зберегти інший ключ — відповідь лише про поточний
-        guard loadKeys().first == key else { return }
         switch ok {
-        case true?: settingsModel.keyCheck = .works
-        case false?: settingsModel.keyCheck = .rejected
-        case nil: settingsModel.keyCheck = .unknown
+        case true?: keyStates[key] = .works
+        case false?: keyStates[key] = .rejected
+        case nil: keyStates[key] = .unknown
         }
+        if ok == nil { keyRecheck.insert(key) } else { keyRecheck.remove(key) }
+        // поки перевіряли, ключ могли прибрати — тоді про зв'язок не кажемо
+        if ok == nil && loadKeys().contains(key) { settingsModel.keyOffline = true }
+        refresh()
     }
 
     private func applyLanguage(_ id: String) {
@@ -1293,6 +1409,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func settingsActions() -> SettingsActions {
         var a = SettingsActions()
         a.saveKey = { [weak self] k in self?.saveKey(k) }
+        a.startKeyEdit = { [weak self] e in self?.startKeyEdit(e) }
+        a.deleteKey = { [weak self] i in self?.deleteKey(i) }
         a.getKey = { [weak self] in self?.openKeysPage() }
         a.setLanguage = { [weak self] l in self?.applyLanguage(l) }
         a.setTrigger = { [weak self] k in self?.applyTrigger(k.id) }
@@ -1306,6 +1424,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         a.deleteAudio = { [weak self] in self?.deleteAudio() }
         a.setLaunchAtLogin = { [weak self] on in self?.applyLaunchAtLogin(on) }
         a.uninstall = { [weak self] in self?.uninstall() }
+        a.checkUpdates = { [weak self] in self?.updater.check() }
+        a.update = { [weak self] in self?.updater.install() }
+        a.openReleasePage = { [weak self] in self?.updater.openReleasePage() }
         a.sectionShown = { [weak self] s in
             guard let self else { return }
             if s == .records { self.updateAudioUsage() }
@@ -1352,6 +1473,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case true?:
             saveKeyFirst(key)
             lastGoodKey = keyTail(key)
+            keyStates[key] = .works
             log("ключ AssemblyAI збережено (…\(keyTail(key)))")
             o.finish()
             onboarding = nil

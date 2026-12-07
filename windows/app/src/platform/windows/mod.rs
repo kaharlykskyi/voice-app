@@ -536,3 +536,11 @@ pub fn uninstall() {
         }
     }
 }
+
+// MARK: - Оновлення
+
+/// Запустити завантажений встановлювач тихо: він закриє Voice, замінить Voice.exe і запустить нову версію
+/// (у voice.iss — [Run] з Check: IsUpdate). Сторінки ключа немає: встановлення тихе.
+pub fn run_installer(path: &std::path::Path) -> std::io::Result<()> {
+    std::process::Command::new(path).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/UPDATE=1"]).spawn().map(|_| ())
+}

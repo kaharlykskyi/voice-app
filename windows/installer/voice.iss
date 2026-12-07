@@ -2,6 +2,8 @@
 ; %LOCALAPPDATA%\Programs\Voice. Дані (історія, ключ, налаштування) — у %APPDATA%\Voice і при видаленні лишаються.
 ; Сторінка «Ключ AssemblyAI»: без робочого ключа далі не пускає (ключ перевіряється через WinHTTP), після встановлення
 ; ключ записується в %APPDATA%\Voice\keys.txt. Якщо ключ уже є (оновлення) чи встановлення тихе — сторінки немає.
+; Оновлення з самого Voice: Voice.exe запускає цей встановлювач з /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1
+; і закривається; встановлювач ставить нову версію, автозапуск не чіпає і сам запускає Voice знову.
 ; Файл — UTF-8 з BOM (так Inno Setup точно читає українські й російські тексти).
 ;   iscc /DVersion=1.2.0 installer\voice.iss   → dist\Voice-Windows-Setup.exe
 #ifndef Version
@@ -84,10 +86,13 @@ Source: "..\target\release\voice.exe"; DestDir: "{app}"; DestName: "Voice.exe"; 
 Name: "{autoprograms}\Voice"; Filename: "{app}\Voice.exe"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Voice"; ValueData: """{app}\Voice.exe"""; Flags: uninsdeletevalue; Tasks: autostart
+; під час тихого оновлення не чіпати: автозапуск міг бути вимкнений у самому Voice
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Voice"; ValueData: """{app}\Voice.exe"""; Flags: uninsdeletevalue; Tasks: autostart; Check: not IsUpdate
 
 [Run]
 Filename: "{app}\Voice.exe"; Description: "{cm:RunVoice}"; Flags: nowait postinstall skipifsilent
+; тихе оновлення з Voice — запустити нову версію
+Filename: "{app}\Voice.exe"; Flags: nowait; Check: IsUpdate
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM Voice.exe"; Flags: runhidden; RunOnceId: "StopVoice"
@@ -101,6 +106,12 @@ const
 var
   KeyPage: TInputQueryWizardPage;
   CheckedKey: String;
+
+{ Тихе оновлення з самого Voice (/UPDATE=1) }
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
 
 { %APPDATA%\Voice\keys.txt — там, де його шукає Voice }
 function KeysFile: String;

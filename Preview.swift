@@ -175,6 +175,10 @@ private func renderPreviewSet(to dir: String, real: HistoryStore) throws -> [Str
         m.set(.message(icon: "checkmark", tint: .success, title: T("Ключ працює"), detail: T("можна диктувати")), at: 0, appearing: true)
         return 0.8
     }
+    try bar("9_updated") { m in
+        m.set(.message(icon: "checkmark", tint: .success, title: T("Оновлено до {0}", "1.3.0"), detail: nil), at: 0, appearing: true)
+        return 0.8
+    }
 
     // Вікно історії: справжні диктовки + кілька станів, щоб побачити всі види карток.
     var list = Array(real.entries.filter { $0.status != .discarded }.prefix(5))
@@ -219,10 +223,24 @@ private func renderPreviewSet(to dir: String, real: HistoryStore) throws -> [Str
     let lab = SoundLab(selected: .ticks, volume: 0.15)
     lab.audition = { _, _ in 1 }
     lab.play(.glass, .start)
-    func settingsPNG(_ name: String, _ section: SettingsSection, _ setup: (SettingsModel) -> Void = { _ in }) throws {
+    let demoRelease = Release(version: "1.3.0", page: updateReleasesPage, url: URL(string: "https://example.invalid/Voice-macOS.dmg")!,
+                              size: 9_400_000, sha256: nil)
+    func updateModel(_ stage: UpdateStage?, checking: Bool = false) -> UpdateModel {
+        let u = UpdateModel(current: "1.2.0")
+        u.checking = checking
+        if let stage {
+            u.release = demoRelease
+            u.stage = stage
+        } else {
+            u.latest = !checking
+        }
+        return u
+    }
+    func settingsPNG(_ name: String, _ section: SettingsSection, width: CGFloat = 780, height: CGFloat = 560, update: UpdateModel? = nil,
+                     _ setup: (SettingsModel) -> Void = { _ in }) throws {
         let m = SettingsModel()
         m.section = section
-        m.keyTail = "9f3c1a"
+        m.keys = [KeyRow(index: 0, tail: "9f3c1a", state: .works), KeyRow(index: 1, tail: "41b07e", state: .unknown)]
         m.vocabularySize = 24
         m.audioBytes = 161_480_704
         m.audioFiles = 312
@@ -230,26 +248,54 @@ private func renderPreviewSet(to dir: String, real: HistoryStore) throws -> [Str
         m.login = .enabled
         m.uiLanguage = L10n.shared.lang.rawValue
         setup(m)
-        let v = SettingsView(model: m, lab: lab, actions: SettingsActions(), snapshot: true).frame(width: 780, height: 560)
+        let v = SettingsView(model: m, lab: lab, update: update ?? updateModel(nil), actions: SettingsActions(), snapshot: true)
+            .frame(width: width, height: height)
         let p = (dir as NSString).appendingPathComponent(name)
         try writePNG(v, p)
         out.append(p)
     }
-    try settingsPNG("settings_1_dictation.png", .dictation) { $0.keyCheck = .works }
-    try settingsPNG("settings_1_dictation_nokey.png", .dictation) { m in
-        m.keyTail = nil
+    // Ключі: список (основний працює, запасний не перевірявся), заміна, новий, «Видалити?», без ключів, без зв'язку.
+    try settingsPNG("settings_1_dictation.png", .dictation)
+    try settingsPNG("settings_1_dictation_editing.png", .dictation, height: 600) { m in
+        m.keyEdit = .edit(0)
         m.keyInput = String(repeating: "a", count: 32)
-        m.keyCheck = .rejected
+    }
+    try settingsPNG("settings_1_dictation_adding.png", .dictation, height: 620) { m in
+        m.keys = [KeyRow(index: 0, tail: "9f3c1a", state: .works), KeyRow(index: 1, tail: "41b07e", state: .rejected)]
+        m.keyEdit = .add
+    }
+    try settingsPNG("settings_1_dictation_delete.png", .dictation, height: 620) { m in
+        m.keys = [KeyRow(index: 0, tail: "9f3c1a", state: .works), KeyRow(index: 1, tail: "41b07e", state: .rejected),
+                  KeyRow(index: 2, tail: "c27d55", state: .checking)]
+        m.keyEdit = .confirmDelete(1)
+    }
+    try settingsPNG("settings_1_dictation_nokey.png", .dictation) { m in
+        m.keys = []
         m.language = "en"
         m.trigger = .rightShift
         m.vocabularySize = 0
     }
-    try settingsPNG("settings_1_dictation_offline.png", .dictation) { $0.keyCheck = .unknown; $0.language = "ru" }
+    try settingsPNG("settings_1_dictation_offline.png", .dictation) { m in
+        m.keys = [KeyRow(index: 0, tail: "9f3c1a", state: .unknown)]
+        m.keyOffline = true
+        m.language = "ru"
+    }
     try settingsPNG("settings_2_look.png", .look)
     try settingsPNG("settings_3_sounds.png", .sounds)
     try settingsPNG("settings_4_records.png", .records)
     try settingsPNG("settings_4_records_unlimited.png", .records) { $0.audioLimitMb = 0; $0.audioBytes = 1_395_864_371; $0.audioFiles = 2_140 }
     try settingsPNG("settings_5_system.png", .system) { $0.login = .requiresApproval }
+    try settingsPNG("settings_5_system_checking.png", .system, update: updateModel(nil, checking: true))
+    try settingsPNG("settings_5_system_available.png", .system, update: updateModel(UpdateStage.none))
+    try settingsPNG("settings_5_system_downloading.png", .system, update: updateModel(.downloading(45)))
+    try settingsPNG("settings_5_system_installing.png", .system, update: updateModel(.installing))
+    try settingsPNG("settings_5_system_failed.png", .system, update: updateModel(.failed))
+    // найвужче вікно (720): кнопки не вилазять за край
+    try settingsPNG("settings_5_system_failed_narrow.png", .system, width: 720, update: updateModel(.failed))
+    try settingsPNG("settings_1_dictation_editing_narrow.png", .dictation, width: 720, height: 620) { m in
+        m.keys = [KeyRow(index: 0, tail: "9f3c1a", state: .works), KeyRow(index: 1, tail: "41b07e", state: .unknown)]
+        m.keyEdit = .edit(1)
+    }
 
     // Вікно першого ключа: порожнє, перевіряє, ключ не підійшов.
     func onboardingPNG(_ name: String, _ setup: (OnboardingModel) -> Void = { _ in }) throws {
@@ -283,11 +329,12 @@ private func renderPreviewSet(to dir: String, real: HistoryStore) throws -> [Str
     // Панель під значком у смужці меню: справжні диктовки; окремо — налаштування, запис, збій, порожньо.
     let takes = HistoryStore()
     takes.preview(Array(real.entries.prefix(40)))
-    func menu(_ name: String, _ store: HistoryStore, _ setup: (MenuModel) -> Void = { _ in }) throws {
+    func menu(_ name: String, _ store: HistoryStore, update: UpdateModel? = nil, _ setup: (MenuModel) -> Void = { _ in }) throws {
         let m = MenuModel()
         m.keyTail = "9f3c1a"
         setup(m)
-        let v = MenuView(model: m, store: store, ui: HistoryUI(), actions: MenuActions(), snapshot: true)
+        let v = MenuView(model: m, store: store, ui: HistoryUI(), update: update ?? UpdateModel(current: "1.2.0"), actions: MenuActions(),
+                         snapshot: true)
             .fixedSize(horizontal: false, vertical: true)
             .padding(24)
             .background(LinearGradient(colors: [Color(white: 0.3), Color(white: 0.12)], startPoint: .top, endPoint: .bottom))
@@ -302,6 +349,11 @@ private func renderPreviewSet(to dir: String, real: HistoryStore) throws -> [Str
     try menu("menu_empty.png", empty) { $0.axTrusted = false }
     try menu("menu_nokey.png", empty) { $0.keyTail = nil }
     try menu("menu_nomic.png", empty) { $0.micOK = false }
+    try menu("menu_update.png", takes, update: updateModel(UpdateStage.none))
+    try menu("menu_update_downloading.png", takes, update: updateModel(.downloading(45)))
+    try menu("menu_update_installing.png", takes, update: updateModel(.installing))
+    try menu("menu_update_failed.png", takes, update: updateModel(.failed))
+    try menu("menu_update_nokey.png", empty, update: updateModel(UpdateStage.none)) { $0.keyTail = nil }
     return out
 }
 

@@ -112,3 +112,9 @@ pub fn uninstall() {
 
 /// Вигляд вікна панелі (на Windows — заокруглені кути й тонка рамка, як у системних панелей).
 pub fn style_popup(_w: &winit::window::Window) {}
+
+/// Встановлювач оновлення є лише для Windows: тут лише запис у журнал (а оновлення — «не вдалося»).
+pub fn run_installer(path: &std::path::Path) -> std::io::Result<()> {
+    voice_core::vlog!("оновлення: тут не Windows, встановлювач {} не запускаю", path.display());
+    Err(std::io::ErrorKind::Unsupported.into())
+}

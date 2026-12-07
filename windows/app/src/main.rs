@@ -21,8 +21,11 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{WindowId, WindowLevel};
 
-/// Пункти меню трею (тексти міняються разом із мовою інтерфейсу).
+/// Пункти меню трею (тексти міняються разом із мовою інтерфейсу). Поки є нова версія — угорі ще
+/// «Оновити до …» і розділювач.
 struct MenuItems {
+    menu: Menu,
+    update: Option<(MenuItem, PredefinedMenuItem)>,
     settings: MenuItem,
     history: MenuItem,
     paste: MenuItem,
@@ -48,6 +51,31 @@ impl MenuItems {
         self.paste.set_text(c);
         self.copy.set_text(d);
         self.quit.set_text(e);
+    }
+
+    /// «Оновити до …» угорі меню: є нова версія — пункт (недоступний, поки завантажується й ставиться), немає — прибрати.
+    fn sync_update(&mut self, want: Option<(String, bool)>) {
+        match (want, &self.update) {
+            (Some((title, enabled)), Some((item, _))) => {
+                item.set_text(title);
+                item.set_enabled(enabled);
+            }
+            (Some((title, enabled)), None) => {
+                let item = MenuItem::new(title, enabled, None);
+                let sep = PredefinedMenuItem::separator();
+                if let Err(e) = self.menu.insert_items(&[&item, &sep], 0) {
+                    vlog!("трей: пункт оновлення не додано ({e})");
+                    return;
+                }
+                self.update = Some((item, sep));
+            }
+            (None, Some((item, sep))) => {
+                let _ = self.menu.remove(item);
+                let _ = self.menu.remove(sep);
+                self.update = None;
+            }
+            (None, None) => {}
+        }
     }
 }
 
@@ -93,7 +121,7 @@ impl Shell {
         let copy = MenuItem::new(d, true, None);
         let quit = MenuItem::new(e, true, None);
         let _ = menu.append_items(&[&settings, &history, &paste, &copy, &PredefinedMenuItem::separator(), &quit]);
-        self.menu = Some(MenuItems { settings, history, paste, copy, quit });
+        self.menu = Some(MenuItems { menu: menu.clone(), update: None, settings, history, paste, copy, quit });
         let n = self.notifier.clone();
         TrayIconEvent::set_event_handler(Some(move |e| n.send(UserEvent::Tray(e))));
         let n = self.notifier.clone();
@@ -139,7 +167,13 @@ impl Shell {
     fn menu_event(&mut self, el: &ActiveEventLoop, e: MenuEvent) {
         let Some(m) = &self.menu else { return };
         let id = e.id;
-        if id == *m.settings.id() {
+        if m.update.as_ref().is_some_and(|(u, _)| id == *u.id()) {
+            // оновлення: почати й показати панель із відсотками
+            self.ctl.start_update();
+            if !self.ctl.onboarding_open {
+                self.open_panel(el, None);
+            }
+        } else if id == *m.settings.id() {
             if self.ctl.onboarding_open {
                 self.open_onboarding(el);
             } else {
@@ -344,8 +378,9 @@ impl Shell {
 
     /// Мова інтерфейсу змінилась: меню трею, заголовки вікон, усе перемалювати.
     fn retitle(&mut self) {
-        if let Some(m) = &self.menu {
+        if let Some(m) = &mut self.menu {
             m.retitle();
+            m.sync_update(self.ctl.update_menu());
         }
         if let Some(w) = &self.history {
             w.window.set_title(&history_title());
@@ -399,6 +434,12 @@ impl Shell {
                 ShellCmd::CloseOnboarding => self.close_onboarding(),
                 ShellCmd::LanguageChanged => self.retitle(),
                 ShellCmd::TrayIcon(p) => self.set_tray_phase(p),
+                ShellCmd::UpdateMenu => {
+                    let want = self.ctl.update_menu();
+                    if let Some(m) = &mut self.menu {
+                        m.sync_update(want);
+                    }
+                }
                 ShellCmd::Quit => self.quit(el),
             }
         }

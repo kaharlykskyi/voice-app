@@ -1,16 +1,18 @@
 //! Вікно «Налаштування» (як вікно налаштувань на Mac): графітове тло, як у «Історії»; ліворуч — смуга з логотипом,
 //! великою назвою і п'ятьма розділами (обраний — бурштинова капсула), праворуч — назва розділу і його блоки
 //! (заголовок, перемикач чи кнопка, сіра примітка).
-//! Розділи: Диктовка (ключ AssemblyAI, мова, клавіша, словник), Вигляд (мова інтерфейсу, смужка),
-//! Звуки (набори, пади, гучність), Записи (скільки зберігати, видалити), Система (запуск, видалити Voice).
+//! Розділи: Диктовка (ключі AssemblyAI, мова, клавіша, словник), Вигляд (мова інтерфейсу, смужка),
+//! Звуки (набори, пади, гучність), Записи (скільки зберігати, видалити), Система (запуск, оновлення, видалити Voice).
+//! Ключі — списком у порядку keys.txt (перший основний, решта запасні): у рядку хвіст ключа, позначка перевірки,
+//! «Змінити» (рядок стає полем) і «Видалити» (з підтвердженням у рядку); нижче «Додати ключ».
 //! Клавіші (`settings_keys`): у «Звуках» ↑↓ — інший набір, пробіл — послухати ще раз. Esc обробляє власник вікна.
 use super::history::{font_title, install_title_font, lh, studio_backdrop};
 use super::sounds::{self, SoundsAction, SoundsState};
 use super::widgets::*;
 use crate::i18n::{self, plural, t, tf, Lang};
-use crate::model::{BarStyle, TriggerKey};
+use crate::model::{BarStyle, TriggerKey, UpdateView};
 use crate::theme::{op, Palette};
-use egui::{pos2, vec2, Align, Align2, CornerRadius, Id, Layout, Rect, Sense, Ui, UiBuilder, Vec2};
+use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, Id, Layout, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 use egui_phosphor::{fill as phf, regular as ph};
 
 /// Розмір вікна за замовчуванням і найменший (як на Mac).
@@ -69,25 +71,28 @@ impl Section {
     }
 }
 
-/// Що написано під полем ключа.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyNote {
+/// Що показала остання перевірка ключа (за цей запуск).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum KeyStatus {
+    #[default]
+    Unknown,
     Checking,
     Works,
     Rejected,
-    Offline,
 }
 
-impl KeyNote {
-    /// (текст українською, це помилка?)
-    fn text(self) -> (&'static str, bool) {
-        match self {
-            KeyNote::Checking => ("Перевіряю…", false),
-            KeyNote::Works => ("Ключ працює.", false),
-            KeyNote::Rejected => ("Ключ не підходить. Перевір і встав ще раз.", true),
-            KeyNote::Offline => ("Немає зв'язку. Ключ перевіримо пізніше.", false),
-        }
-    }
+/// Рядок списку ключів: останні 6 символів і перевірка.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyRow {
+    pub tail: String,
+    pub status: KeyStatus,
+}
+
+/// Який ключ вводять: новий (у кінець списку) чи замість того, що на місці `i`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyEdit {
+    Add,
+    Replace(usize),
 }
 
 /// Незворотні дії, які спершу треба підтвердити.
@@ -101,10 +106,15 @@ pub enum Confirm {
 #[derive(Clone, Debug)]
 pub struct SettingsModel {
     pub section: Section,
-    /// останні 6 символів ключа; None — ключа немає
-    pub key_tail: Option<String>,
+    /// ключі в порядку keys.txt (перший — основний)
+    pub keys: Vec<KeyRow>,
+    /// рядок, що став полем (додати чи замінити); без ключів поле є завжди
+    pub key_edit: Option<KeyEdit>,
+    /// «Видалити?» у рядку цього ключа
+    pub key_delete: Option<usize>,
     pub key_input: String,
-    pub key_note: Option<KeyNote>,
+    /// остання перевірка: немає зв'язку
+    pub key_offline: bool,
     /// поставити курсор у поле ключа на наступному кадрі
     pub focus_key: bool,
     /// мова диктовки: "uk" | "en" | "ru"
@@ -124,6 +134,9 @@ pub struct SettingsModel {
     pub login: bool,
     pub confirm: Option<Confirm>,
     pub sounds: SoundsState,
+    /// поточна версія (без «v») і що з оновленням
+    pub version: String,
+    pub update: UpdateView,
     /// для перевірки вигляду: без анімацій і прокрутки
     pub snapshot: bool,
 }
@@ -132,9 +145,11 @@ impl Default for SettingsModel {
     fn default() -> Self {
         SettingsModel {
             section: Section::Dictation,
-            key_tail: None,
+            keys: Vec::new(),
+            key_edit: None,
+            key_delete: None,
             key_input: String::new(),
-            key_note: None,
+            key_offline: false,
             focus_key: false,
             language: "uk".into(),
             ui_language: "uk".into(),
@@ -148,24 +163,35 @@ impl Default for SettingsModel {
             login: false,
             confirm: None,
             sounds: SoundsState::new("ticks", 0.15),
+            version: voice_core::update::current_version().into(),
+            update: UpdateView::Unknown,
             snapshot: false,
         }
     }
 }
 
 impl SettingsModel {
-    /// Вікно відкривають (знову): без підтверджень і недотягнутого повзунка.
+    /// Вікно відкривають (знову) чи йдуть на інший розділ: без підтверджень, недотягнутого повзунка
+    /// і недописаного ключа (без ключів поле лишається).
     pub fn reset_transient(&mut self) {
         self.confirm = None;
         self.limit_drag = None;
+        self.key_delete = None;
+        if self.key_edit.take().is_some() && !self.keys.is_empty() {
+            self.key_input.clear();
+        }
     }
 }
 
 /// Що натиснули у вікні — виконує програма після кадру.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingsAction {
-    /// новий ключ: першим у keys.txt, потім перевірити
-    SaveKey(String),
+    /// «Змінити» / «Додати ключ»: рядок стає полем (ключ із буфера — одразу в поле)
+    EditKey(KeyEdit),
+    /// ключ: додати в кінець чи замінити на місці, потім перевірити
+    SaveKey(KeyEdit, String),
+    /// видалити ключ на цьому місці (останній не видаляється)
+    DeleteKey(usize),
     /// відкрити сторінку ключів AssemblyAI
     GetKey,
     SetLanguage(&'static str),
@@ -180,6 +206,11 @@ pub enum SettingsAction {
     DeleteAudio,
     SetLaunchAtLogin(bool),
     Uninstall,
+    /// «Оновити» / «Спробувати ще»
+    Update,
+    /// «Завантажити вручну»: сторінка випуску
+    UpdatePage,
+    CheckUpdates,
 }
 
 /// Клавіші вікна; викликати щокадру перед `settings_ui`. Esc (закрити) обробляє власник вікна.
@@ -271,11 +302,6 @@ fn content(ui: &mut Ui, pane: Rect, m: &mut SettingsModel, out: &mut Vec<Setting
         out.extend(so.into_iter().map(SettingsAction::Sound));
         top = hu.min_rect().bottom() + 16.0;
     }
-    if m.section == Section::System {
-        let v = tf("Voice {0}", &[&env!("CARGO_PKG_VERSION")]);
-        ui.painter().text(pos2(x0, pane.bottom() - 22.0), Align2::LEFT_CENTER, v, font(11.5), Palette::DIM);
-        bottom = pane.bottom() - 40.0;
-    }
     // вміст прокручується (смуга прокрутки — біля правого краю вікна)
     let area = Rect::from_min_max(pos2(x0 - 8.0, top), pos2(pane.right() - 10.0, bottom));
     let mut child = ui.new_child(UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Min)));
@@ -350,46 +376,7 @@ fn lang_id(id: &str) -> &'static str {
 // MARK: - Диктовка
 
 fn dictation(ui: &mut Ui, m: &mut SettingsModel, out: &mut Vec<SettingsAction>) {
-    let key_note = m.key_tail.is_none().then(|| t("Потрібен для розпізнавання. Безкоштовний."));
-    block(ui, t("Ключ AssemblyAI"), key_note, |ui| {
-        let w = ui.available_width();
-        let (r, _) = ui.allocate_exact_size(vec2(w, 16.0), Sense::hover());
-        match &m.key_tail {
-            Some(tail) => {
-                let s = tf("Налаштовано · …{0}", &[tail]);
-                ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, s, font(12.5), op(Palette::PAPER, 0.8));
-            }
-            None => {
-                ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, t("Не налаштовано"), font_semi(12.5), Palette::SIGNAL);
-            }
-        }
-        ui.add_space(9.0);
-        let fw = w.min(CONTROL_W);
-        let (fr, _) = ui.allocate_exact_size(vec2(fw, 34.0), Sense::hover());
-        let focus = std::mem::take(&mut m.focus_key) && !m.snapshot;
-        let resp = secure_field(ui, fr, &mut m.key_input, t("Встав ключ (Ctrl+V)"), Id::unique("voice-settings-key"), focus);
-        let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if let Some(note) = m.key_note {
-            let (text, err) = note.text();
-            ui.add_space(8.0);
-            let c = if err { Palette::SIGNAL } else { Palette::ASH };
-            let g = wrapped(ui, t(text), font(12.0), c, fw, 3, 0.0);
-            let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
-            ui.painter().galley(r.min, g, c);
-        }
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            let key: String = m.key_input.split_whitespace().collect();
-            if (primary_button(ui, t("Зберегти"), None, ph::CHECK, 30.0).clicked() || enter) && !key.is_empty() {
-                m.key_input.clear();
-                out.push(SettingsAction::SaveKey(key));
-            }
-            ui.add_space(8.0);
-            if ghost_button(ui, t("Отримати ключ"), ph::ARROW_UP_RIGHT, None, 30.0).clicked() {
-                out.push(SettingsAction::GetKey);
-            }
-        });
-    });
+    keys_block(ui, m, out);
     let lang = lang_id(&m.language);
     let note = if lang == "uk" {
         t("Розпізнається після запису, за 2-4 с.")
@@ -415,6 +402,170 @@ fn dictation(ui: &mut Ui, m: &mut SettingsModel, out: &mut Vec<SettingsAction>) 
             out.push(SettingsAction::OpenVocabulary);
         }
     });
+}
+
+// MARK: - Ключі AssemblyAI
+
+fn keys_block(ui: &mut Ui, m: &mut SettingsModel, out: &mut Vec<SettingsAction>) {
+    let note = if m.keys.is_empty() {
+        t("Потрібен для розпізнавання. Безкоштовний.")
+    } else {
+        t("Якщо ключ не працює, Voice бере наступний.")
+    };
+    block(ui, t("Ключі AssemblyAI"), Some(note), |ui| {
+        narrow(ui, |ui| {
+            for i in 0..m.keys.len() {
+                if m.key_edit == Some(KeyEdit::Replace(i)) {
+                    key_field(ui, m, KeyEdit::Replace(i), true, out);
+                } else {
+                    key_row(ui, m, i, out);
+                }
+                ui.add_space(6.0);
+            }
+            // без ключів — одразу поле (і скасовувати нічого)
+            if m.keys.is_empty() {
+                key_field(ui, m, KeyEdit::Add, false, out);
+            } else if m.key_edit == Some(KeyEdit::Add) {
+                key_field(ui, m, KeyEdit::Add, true, out);
+            } else if m.key_edit.is_none() {
+                ui.add_space(2.0);
+                if ghost_button(ui, t("Додати ключ"), ph::PLUS, None, 26.0).clicked() {
+                    out.push(SettingsAction::EditKey(KeyEdit::Add));
+                }
+            }
+            if m.key_offline {
+                ui.add_space(8.0);
+                let w = ui.available_width();
+                let g = wrapped(ui, t("Немає зв'язку. Ключ перевіримо пізніше."), font(12.0), Palette::ASH, w, 2, 0.0);
+                let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
+                ui.painter().galley(r.min, g, Palette::ASH);
+            }
+        });
+    });
+}
+
+/// Капсула-позначка в рядку ключа; повертає її ширину.
+fn tag(ui: &Ui, x: f32, cy: f32, text: &str, fg: Color32, bg: Color32) -> f32 {
+    let f = font_semi(10.5);
+    let w = text_width(ui, text, &f) + 14.0;
+    let r = Rect::from_min_size(pos2(x, cy - 9.0), vec2(w, 18.0));
+    ui.painter().rect_filled(r, CornerRadius::same(9), bg);
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, text, f, fg);
+    w
+}
+
+/// Ключ одним рядком: значок, «…564e30», основний/запасний, перевірка; праворуч «Змінити» і «Видалити»
+/// (або «Видалити? Так / Ні»).
+fn key_row(ui: &mut Ui, m: &mut SettingsModel, i: usize, out: &mut Vec<SettingsAction>) {
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(w, 36.0), Sense::hover());
+    let p = ui.painter().clone();
+    p.rect_filled(rect, CornerRadius::same(18), op(Palette::PAPER, 0.045));
+    p.rect_stroke(rect, CornerRadius::same(18), Stroke::new(1.0, op(Palette::PAPER, 0.08)), StrokeKind::Inside);
+    let cy = rect.center().y;
+    let row = &m.keys[i];
+    p.text(pos2(rect.left() + 14.0, cy), Align2::LEFT_CENTER, phf::KEY, font_icon_fill(13.0), Palette::AMBER);
+    let tail = format!("…{}", row.tail);
+    let ft = font_semi(12.5);
+    let mut x = rect.left() + 34.0;
+    p.text(pos2(x, cy), Align2::LEFT_CENTER, &tail, ft.clone(), op(Palette::PAPER, 0.92));
+    x += text_width(ui, &tail, &ft) + 10.0;
+    let role = if i == 0 { t("основний") } else { t("запасний") };
+    x += tag(ui, x, cy, role, Palette::ASH, op(Palette::PAPER, 0.07)) + 10.0;
+    let deleting = m.key_delete == Some(i);
+    if !deleting {
+        let fm = font(11.5);
+        match row.status {
+            KeyStatus::Works => {
+                p.text(pos2(x, cy), Align2::LEFT_CENTER, ph::CHECK, font_icon_bold(11.0), Palette::AMBER);
+                p.text(pos2(x + 15.0, cy), Align2::LEFT_CENTER, t("працює"), fm, Palette::AMBER);
+            }
+            KeyStatus::Rejected => {
+                p.text(pos2(x, cy), Align2::LEFT_CENTER, ph::X, font_icon_bold(11.0), Palette::SIGNAL);
+                p.text(pos2(x + 15.0, cy), Align2::LEFT_CENTER, t("не підходить"), fm, Palette::SIGNAL);
+            }
+            KeyStatus::Checking => spinner(ui, pos2(x + 6.0, cy), 10.0, Palette::AMBER),
+            KeyStatus::Unknown => {}
+        }
+    }
+    let side = Rect::from_min_max(pos2(rect.left() + 8.0, rect.top()), pos2(rect.right() - 6.0, rect.bottom()));
+    let mut ru = ui.new_child(UiBuilder::new().max_rect(side).layout(Layout::right_to_left(Align::Center)));
+    if deleting {
+        if ghost_button(&mut ru, t("Ні"), ph::X, None, 24.0).clicked() {
+            m.key_delete = None;
+        }
+        ru.add_space(6.0);
+        if danger_button(&mut ru, t("Так"), ph::TRASH, 24.0).clicked() {
+            m.key_delete = None;
+            out.push(SettingsAction::DeleteKey(i));
+        }
+        ru.add_space(8.0);
+        let f = font_semi(12.0);
+        let tw = text_width(&ru, t("Видалити?"), &f);
+        let (r, _) = ru.allocate_exact_size(vec2(tw, 18.0), Sense::hover());
+        ru.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, t("Видалити?"), f, Palette::SIGNAL);
+        return;
+    }
+    let busy = m.key_edit.is_some();
+    if m.keys.len() > 1 && icon_button(&mut ru, ph::TRASH, t("Видалити")).clicked() && !busy {
+        m.key_delete = Some(i);
+    }
+    if icon_button(&mut ru, ph::PENCIL_SIMPLE, t("Змінити")).clicked() && !busy {
+        m.key_delete = None;
+        out.push(SettingsAction::EditKey(KeyEdit::Replace(i)));
+    }
+}
+
+/// Поле для ключа (новий чи замість того, що в рядку): «Зберегти», «Скасувати» (якщо є куди вертатись),
+/// посилання «Отримати ключ».
+fn key_field(ui: &mut Ui, m: &mut SettingsModel, edit: KeyEdit, can_cancel: bool, out: &mut Vec<SettingsAction>) {
+    let w = ui.available_width();
+    let (fr, _) = ui.allocate_exact_size(vec2(w, 34.0), Sense::hover());
+    let focus = std::mem::take(&mut m.focus_key) && !m.snapshot;
+    let resp = secure_field(ui, fr, &mut m.key_input, t("Встав ключ (Ctrl+V)"), Id::unique("voice-settings-key"), focus);
+    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        let key: String = m.key_input.split_whitespace().collect();
+        if (primary_button(ui, t("Зберегти"), None, ph::CHECK, 30.0).clicked() || enter) && !key.is_empty() {
+            m.key_input.clear();
+            m.key_edit = None;
+            out.push(SettingsAction::SaveKey(edit, key));
+        }
+        if can_cancel {
+            ui.add_space(8.0);
+            if ghost_button(ui, t("Скасувати"), ph::X, None, 30.0).clicked() {
+                m.key_input.clear();
+                m.key_edit = None;
+            }
+        }
+        ui.add_space(14.0);
+        if link_button(ui, t("Отримати ключ"), ph::ARROW_UP_RIGHT).clicked() {
+            out.push(SettingsAction::GetKey);
+        }
+    });
+    ui.add_space(4.0);
+}
+
+/// Посилання: бурштиновий текст зі стрілкою, на наведення — підкреслення.
+fn link_button(ui: &mut Ui, title: &str, icon: &str) -> egui::Response {
+    let ft = font(12.5);
+    let fi = font_icon_bold(11.0);
+    let (wt, wi) = (text_width(ui, title, &ft), text_width(ui, icon, &fi));
+    let (rect, r) = ui.allocate_exact_size(vec2(wt + 4.0 + wi, 30.0), Sense::click());
+    let h = hover_t(ui, &r);
+    let c = lerp_color(Palette::AMBER, Palette::FILAMENT, h);
+    let p = ui.painter();
+    p.text(pos2(rect.left(), rect.center().y), Align2::LEFT_CENTER, title, ft, c);
+    p.text(pos2(rect.left() + wt + 4.0, rect.center().y), Align2::LEFT_CENTER, icon, fi, c);
+    if h > 0.0 {
+        let y = rect.center().y + 8.0;
+        p.line_segment([pos2(rect.left(), y), pos2(rect.left() + wt, y)], Stroke::new(1.0, op(c, h)));
+    }
+    if r.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    r
 }
 
 // MARK: - Вигляд
@@ -518,6 +669,7 @@ fn system(ui: &mut Ui, m: &mut SettingsModel, out: &mut Vec<SettingsAction>) {
             out.push(SettingsAction::SetLaunchAtLogin(id == "on"));
         }
     });
+    update_block(ui, m, out);
     block(ui, t("Видалити Voice"), None, |ui| {
         if m.confirm == Some(Confirm::Uninstall) {
             let text = t("Видалити Voice і всі дані? Це не скасувати.");
@@ -532,6 +684,68 @@ fn system(ui: &mut Ui, m: &mut SettingsModel, out: &mut Vec<SettingsAction>) {
         } else if narrow(ui, |ui| field_button(ui, phf::TRASH, t("Видалити Voice з цього комп'ютера"), "", true)).clicked() {
             m.confirm = Some(Confirm::Uninstall);
         }
+    });
+}
+
+/// «Оновлення»: версія, стан (найновіша, перевіряю, є нова, відсотки, збій) і кнопки.
+fn update_block(ui: &mut Ui, m: &mut SettingsModel, out: &mut Vec<SettingsAction>) {
+    block(ui, t("Оновлення"), None, |ui| {
+        let w = ui.available_width();
+        let (r, _) = ui.allocate_exact_size(vec2(w, 16.0), Sense::hover());
+        let v = tf("Версія {0}", &[&m.version]);
+        ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, v, font(12.5), op(Palette::PAPER, 0.8));
+        let status: Option<(String, Color32)> = match &m.update {
+            UpdateView::Unknown => None,
+            UpdateView::Checking => Some((t("Перевіряю…").into(), Palette::ASH)),
+            UpdateView::Latest => Some((t("Це найновіша версія.").into(), Palette::ASH)),
+            UpdateView::Available(v) => Some((tf("Є нова версія {0}", &[v]), Palette::AMBER)),
+            UpdateView::Downloading(_, p) => Some((tf("Завантажую оновлення… {0}%", &[p]), Palette::ASH)),
+            UpdateView::Installing(_) => Some((t("Встановлюю…").into(), Palette::ASH)),
+            UpdateView::Failed(_) => Some((t("Не вдалося оновити.").into(), Palette::SIGNAL)),
+        };
+        if let Some((text, c)) = status {
+            ui.add_space(6.0);
+            let f = if matches!(m.update, UpdateView::Available(_)) { font_semi(12.5) } else { font(12.0) };
+            let g = wrapped(ui, &text, f, c, w, 2, 0.0);
+            let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
+            ui.painter().galley(r.min, g, c);
+        }
+        if let UpdateView::Downloading(_, p) = m.update {
+            ui.add_space(8.0);
+            let (r, _) = ui.allocate_exact_size(vec2(w.min(CONTROL_W), 4.0), Sense::hover());
+            credit_gauge(ui, r, p as f64 / 100.0);
+        }
+        if matches!(m.update, UpdateView::Downloading(..) | UpdateView::Installing(_)) {
+            return;
+        }
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            match m.update {
+                UpdateView::Failed(_) => {
+                    if primary_button(ui, t("Спробувати ще"), None, ph::ARROW_CLOCKWISE, 30.0).clicked() {
+                        out.push(SettingsAction::Update);
+                    }
+                    ui.add_space(8.0);
+                    if ghost_button(ui, t("Завантажити вручну"), ph::ARROW_UP_RIGHT, None, 30.0).clicked() {
+                        out.push(SettingsAction::UpdatePage);
+                    }
+                    return;
+                }
+                UpdateView::Available(_) => {
+                    if primary_button(ui, t("Оновити"), None, ph::DOWNLOAD_SIMPLE, 30.0).clicked() {
+                        out.push(SettingsAction::Update);
+                    }
+                    ui.add_space(8.0);
+                }
+                _ => {}
+            }
+            let checking = m.update == UpdateView::Checking;
+            let clicked =
+                ui.add_enabled_ui(!checking, |ui| ghost_button(ui, t("Перевірити зараз"), ph::ARROW_CLOCKWISE, None, 30.0).clicked()).inner;
+            if clicked && !checking {
+                out.push(SettingsAction::CheckUpdates);
+            }
+        });
     });
 }
 

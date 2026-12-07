@@ -8,6 +8,8 @@
 //                                українською в теці, англійською й російською — у підтеках en/ і ru/
 //   Voice --demo <тека>        — показати смужку й вікно наживо і зняти кадри (для перевірки)
 //   Voice --iconset <тека>     — значок програми в усіх розмірах (для iconutil → AppIcon.icns)
+//   Voice --update-test <Voice.app> — оновити КОПІЮ програми тими самими кроками, що й «Оновити» (Updater.swift),
+//                                без запуску Voice і без його даних; адреса — з VOICE_UPDATE_URL (або GitHub)
 import AppKit
 
 let argv = CommandLine.arguments
@@ -102,6 +104,14 @@ if argv.contains("--dictate") {
         exit(1)
     }
     runDictate(path, key: argument(after: "--key"))
+}
+
+if argv.contains("--update-test") {
+    guard let path = argument(after: "--update-test") else {
+        print(jobj([("error", jstr("треба: Voice --update-test <тека/Voice.app>"))]))
+        exit(1)
+    }
+    runUpdateTest(path)
 }
 
 if argv.contains("--png") {

@@ -1,5 +1,6 @@
 // Панель Voice під значком у смужці меню — замість стандартного сірого меню macOS.
-// Угорі — стан і шестірня (відкриває вікно налаштувань); на сторінці «Статистика» — «‹ Назад» (і Esc). Далі остання диктовка: текст книжковим шрифтом
+// Угорі — стан і шестірня (відкриває вікно налаштувань); на сторінці «Статистика» — «‹ Назад» (і Esc). Є нова версія —
+// бурштинова рамка «Оновити» (Updater.swift). Далі остання диктовка: текст книжковим шрифтом
 // і кнопки «Копіювати» / «Вставити». Нижче — попередні диктовки (клік копіює), історія, статистика, підказка клавіш, вихід.
 // Esc або клік деінде — закрити. Правий клік по значку — старе системне меню (про запас).
 //
@@ -44,6 +45,8 @@ struct MenuActions {
     var getKey: () -> Void = {}
     var stop: () -> Void = {}
     var cancel: () -> Void = {}
+    var update: () -> Void = {}                     // «Оновити», «Спробувати ще»
+    var openReleasePage: () -> Void = {}            // «Що нового», «Завантажити вручну»
     var quit: () -> Void = {}
 }
 
@@ -66,6 +69,7 @@ struct MenuView: View {
     @ObservedObject var model: MenuModel
     @ObservedObject var store: HistoryStore
     @ObservedObject var ui: HistoryUI
+    @ObservedObject var update: UpdateModel
     @ObservedObject private var l10n = L10n.shared
     var actions: MenuActions
     var snapshot = false
@@ -149,6 +153,7 @@ struct MenuView: View {
     private var mainPage: some View {
         let list = Self.takes(store.entries)
         return VStack(alignment: .leading, spacing: 0) {
+            if update.release != nil { UpdateNotice(update: update, actions: actions) }
             if needsPermission { permission }
             if needsKey { keySetup }
             if model.phase == .recording { recordingControls }
@@ -288,6 +293,65 @@ struct MenuView: View {
 }
 
 // MARK: - Частини
+
+/// Є нова версія: бурштинова рамка, як у підказки про ключ (та червона). Далі — поступ, «Встановлюю…» чи збій.
+private struct UpdateNotice: View {
+    @ObservedObject var update: UpdateModel
+    let actions: MenuActions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            switch update.stage {
+            case .none:
+                Text(T("Є нова версія {0}", update.release?.version ?? ""))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Palette.amber.color)
+                buttons {
+                    PrimaryButton(title: T("Оновити"), key: nil, icon: "arrow.down", height: 28) { actions.update() }.fixedSize()
+                    GhostButton(title: T("Що нового"), icon: "arrow.up.right", height: 28) { actions.openReleasePage() }.fixedSize()
+                }
+            case .downloading(let p):
+                Text(T("Завантажую оновлення… {0}%", p))
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundColor(Palette.paper.color.opacity(0.92))
+                UpdateProgress(fraction: Double(p) / 100).padding(.top, 5)
+            case .installing:
+                HStack(spacing: 7) {
+                    Spinner(size: 10, tint: Palette.amber)
+                    Text(T("Встановлюю…"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Palette.paper.color.opacity(0.92))
+                }
+            case .failed:
+                Text(T("Не вдалося оновити."))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Palette.signal.color)
+                buttons {
+                    PrimaryButton(title: T("Спробувати ще"), key: nil, icon: "arrow.clockwise", height: 28) { actions.update() }
+                        .fixedSize()
+                    GhostButton(title: T("Завантажити вручну"), icon: "arrow.up.right", height: 28) { actions.openReleasePage() }
+                        .fixedSize()
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.amber.color.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.amber.color.opacity(0.3)))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
+    }
+
+    /// Дві кнопки в рядок, а якщо довгі (російською) — одна під одною.
+    private func buttons<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        let c = content()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { c }
+            VStack(alignment: .leading, spacing: 8) { c }
+        }
+        .padding(.top, 5)
+    }
+}
 
 /// Стан праворуч у шапці: «Готовий» / «Записую 0:07» / «Розпізнаю…» / «Потрібен дозвіл».
 private struct StatusChip: View {
@@ -634,7 +698,7 @@ final class MenuPanelController {
     var anchor: () -> NSRect? = { nil }
     var onOpenChange: (Bool) -> Void = { _ in }
 
-    init(model: MenuModel, store: HistoryStore, ui: HistoryUI, actions: MenuActions) {
+    init(model: MenuModel, store: HistoryStore, ui: HistoryUI, actions: MenuActions, update: UpdateModel = UpdateModel()) {
         self.model = model
         panel = MenuPanel(contentRect: NSRect(x: 0, y: 0, width: MenuView.width, height: 470),
                           styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -650,7 +714,7 @@ final class MenuPanelController {
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         let root = VStack(spacing: 0) {
-            MenuView(model: model, store: store, ui: ui, actions: actions)
+            MenuView(model: model, store: store, ui: ui, update: update, actions: actions)
                 .fixedSize(horizontal: true, vertical: true)
                 .background(GeometryReader { g in Color.clear.preference(key: MenuSizeKey.self, value: g.size) })
             Spacer(minLength: 0)

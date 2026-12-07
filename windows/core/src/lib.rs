@@ -13,5 +13,6 @@ pub mod settings;
 pub mod sounds;
 pub mod text;
 pub mod time;
+pub mod update;
 pub mod usage;
 pub mod wav;

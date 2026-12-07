@@ -4,7 +4,7 @@
 use egui_kittest::Harness;
 use std::collections::HashSet;
 use voice::i18n::{set_lang, Lang};
-use voice::model::{Phase, TriggerKey};
+use voice::model::{Phase, TriggerKey, UpdateView};
 use voice::ui::panel::{panel_ui, Page, PanelModel};
 use voice_core::history::{Entry, EntryStatus, HistoryStore};
 
@@ -87,6 +87,11 @@ fn main() {
         render(&dir, &format!("menu_recording{sfx}"), &store, |m| m.phase = Phase::Recording);
         render(&dir, &format!("menu_nokey{sfx}"), &empty, |m| m.key_tail = None);
         render(&dir, &format!("menu_nomic{sfx}"), &empty, |m| m.mic_ok = false);
+        // нова версія: є, завантажується, ставиться, не вдалося
+        render(&dir, &format!("menu_update{sfx}"), &store, |m| m.update = UpdateView::Available("1.3.0".into()));
+        render(&dir, &format!("menu_update_downloading{sfx}"), &store, |m| m.update = UpdateView::Downloading("1.3.0".into(), 45));
+        render(&dir, &format!("menu_update_installing{sfx}"), &store, |m| m.update = UpdateView::Installing("1.3.0".into()));
+        render(&dir, &format!("menu_update_failed{sfx}"), &store, |m| m.update = UpdateView::Failed("1.3.0".into()));
     }
     set_lang(Lang::Uk);
 }

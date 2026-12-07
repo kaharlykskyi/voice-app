@@ -1,10 +1,10 @@
 // Вікно «Налаштування» — у тому ж графітовому стилі, що й «Історія». Ліворуч — п'ять розділів
 // (обраний — бурштинова плашка), праворуч — обраний розділ:
-//   Диктовка — ключ AssemblyAI (вставити, перевірити), мова диктовки, клавіша, словник;
+//   Диктовка — ключі AssemblyAI (список: основний і запасні, додати, змінити, видалити), мова диктовки, клавіша, словник;
 //   Вигляд   — мова інтерфейсу, вигляд смужки;
 //   Звуки    — усі набори звуків із падами (SoundsSection.swift), гучність; ↑↓ і пробіл;
 //   Записи   — скільки займають, ліміт (найстаріші видаляються самі), видалити всі;
-//   Система  — запуск разом із Маком, видалити Voice, версія.
+//   Система  — запуск разом із Маком, оновлення (версія, перевірити, оновити), видалити Voice.
 // Esc або кнопка закриття — закрити.
 import AppKit
 import ServiceManagement
@@ -36,8 +36,19 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     }
 }
 
-/// Що сталося з ключем після «Зберегти».
-enum KeyCheck: Equatable { case none, checking, works, rejected, unknown }
+/// Що відомо про ключ з останньої перевірки (поки Voice працює).
+enum KeyState: Equatable { case unknown, checking, works, rejected }
+
+/// Рядок списку ключів: місце в keys.txt, останні 6 символів, стан.
+struct KeyRow: Identifiable, Equatable {
+    let index: Int
+    let tail: String
+    var state: KeyState
+    var id: String { "\(index)-\(tail)" }
+}
+
+/// Що зараз відкрито в списку ключів: нічого, новий ключ, заміна ключа, «Видалити? Так / Ні».
+enum KeyEdit: Equatable { case none, add, edit(Int), confirmDelete(Int) }
 
 /// Кроки ліміту записів: 100, 200, … 1000 МБ і «Без обмежень» (0).
 let audioLimitSteps = Array(stride(from: 100, through: 1000, by: 100)) + [0]
@@ -51,9 +62,10 @@ func audioLimitTitle(_ mb: Int) -> String {
 
 final class SettingsModel: ObservableObject {
     @Published var section = SettingsSection.dictation
-    @Published var keyTail: String?                 // останні 6 символів ключа; nil — ключа немає
+    @Published var keys: [KeyRow] = []              // у порядку keys.txt; перший — основний
+    @Published var keyEdit = KeyEdit.none
     @Published var keyInput = ""
-    @Published var keyCheck = KeyCheck.none
+    @Published var keyOffline = false               // останню перевірку не вдалося зробити: немає зв'язку
     @Published var language = Settings().language   // мова диктовки
     @Published var trigger = TriggerKey.byId(Settings().trigger)
     @Published var vocabularySize = 0
@@ -64,12 +76,12 @@ final class SettingsModel: ObservableObject {
     @Published var audioLimitMb = Settings().audioLimitMb
     @Published var login = SMAppService.Status.notRegistered
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-
-    var version: String { (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.2.0" }
 }
 
 struct SettingsActions {
-    var saveKey: (String) -> Void = { _ in }
+    var saveKey: (String) -> Void = { _ in }          // у рядок, що відкритий (model.keyEdit): новий чи заміна
+    var startKeyEdit: (KeyEdit) -> Void = { _ in }    // .add / .edit(i): відкрити поле (ключ із буфера — одразу в нього)
+    var deleteKey: (Int) -> Void = { _ in }
     var getKey: () -> Void = {}
     var setLanguage: (String) -> Void = { _ in }
     var setTrigger: (TriggerKey) -> Void = { _ in }
@@ -80,6 +92,9 @@ struct SettingsActions {
     var deleteAudio: () -> Void = {}
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
     var uninstall: () -> Void = {}
+    var checkUpdates: () -> Void = {}
+    var update: () -> Void = {}
+    var openReleasePage: () -> Void = {}
     var sectionShown: (SettingsSection) -> Void = { _ in }
 }
 
@@ -88,6 +103,7 @@ struct SettingsActions {
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var lab: SoundLab
+    @ObservedObject var update: UpdateModel
     @ObservedObject private var l10n = L10n.shared
     var actions: SettingsActions
     var snapshot = false
@@ -127,12 +143,7 @@ struct SettingsView: View {
             case .sounds:
                 SoundsSection(lab: lab, snapshot: snapshot)
             case .system:
-                scrolled { SystemSection(model: model, actions: actions) }
-                Text(T("Voice {0}", model.version))
-                    .font(.system(size: 11.5).monospacedDigit())
-                    .foregroundColor(Palette.dim.color)
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 18)
+                scrolled { SystemSection(model: model, update: update, actions: actions) }
             case .dictation:
                 scrolled { DictationSection(model: model, actions: actions, snapshot: snapshot) }
             case .look:
@@ -236,8 +247,10 @@ private struct DictationSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            SettingBlock(title: T("Ключ AssemblyAI"), note: nil) {
-                KeyEditor(model: model, actions: actions, snapshot: snapshot)
+            SettingBlock(title: T("Ключі AssemblyAI"), note: model.keys.isEmpty
+                         ? T("Потрібен для розпізнавання. Безкоштовний.")
+                         : T("Якщо ключ не працює, Voice бере наступний.")) {
+                KeysEditor(model: model, actions: actions, snapshot: snapshot)
             }
             SettingBlock(title: T("Мова диктовки"), note: model.language == "uk"
                          ? T("Розпізнається після запису, за 2-4 с.")
@@ -261,78 +274,227 @@ private struct DictationSection: View {
     }
 }
 
-/// Ключ AssemblyAI: який зараз, поле для нового, «Зберегти» (зберегти й перевірити) і відповідь перевірки.
-private struct KeyEditor: View {
+/// Ключі AssemblyAI: рядок на ключ у порядку keys.txt (перший — основний, далі запасні), стан останньої перевірки,
+/// «Змінити» й «Видалити»; під списком — «Додати ключ». Поле відкривається лише для нового ключа чи заміни;
+/// ключів немає — поле одразу.
+private struct KeysEditor: View {
     @ObservedObject var model: SettingsModel
     let actions: SettingsActions
     let snapshot: Bool
 
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(model.keys) { k in
+                if model.keyEdit == .edit(k.index) {
+                    KeyEditRow(model: model, actions: actions, snapshot: snapshot, cancellable: true)
+                } else {
+                    KeyRowView(row: k, canDelete: model.keys.count > 1, confirming: model.keyEdit == .confirmDelete(k.index),
+                               edit: { actions.startKeyEdit(.edit(k.index)) },
+                               askDelete: { model.keyEdit = .confirmDelete(k.index) },
+                               delete: { actions.deleteKey(k.index) },
+                               keep: { model.keyEdit = .none })
+                        .frame(maxWidth: controlWidth)
+                }
+            }
+            if model.keys.isEmpty {
+                KeyEditRow(model: model, actions: actions, snapshot: snapshot, cancellable: false)
+            } else if model.keyEdit == .add {
+                KeyEditRow(model: model, actions: actions, snapshot: snapshot, cancellable: true)
+            } else {
+                GhostButton(title: T("Додати ключ"), icon: "plus", height: 26) { actions.startKeyEdit(.add) }
+                    .fixedSize()
+                    .padding(.top, 2)
+            }
+            if model.keyOffline {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Image(systemName: "wifi.slash").font(.system(size: 11, weight: .semibold))
+                    Text(T("Немає зв'язку. Ключ перевіримо пізніше.")).font(.system(size: 12, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundColor(Palette.ash.color)
+                .padding(.top, 2)
+            }
+        }
+    }
+}
+
+/// Один ключ: …564e30, «основний»/«запасний», стан перевірки, олівець і кошик (або «Видалити? Так / Ні»).
+private struct KeyRowView: View {
+    let row: KeyRow
+    let canDelete: Bool
+    let confirming: Bool
+    let edit: () -> Void
+    let askDelete: () -> Void
+    let delete: () -> Void
+    let keep: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "key.fill")
+                .font(.system(size: 11))
+                .foregroundColor(row.state == .rejected ? Palette.signal.color : Palette.amber.color)
+            Text("…" + row.tail)
+                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                .foregroundColor(Palette.paper.color.opacity(0.92))
+            Text(row.index == 0 ? T("основний") : T("запасний"))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundColor(Palette.ash.color)
+                .padding(.horizontal, 7)
+                .frame(height: 18)
+                .background(Capsule().fill(Palette.paper.color.opacity(0.07)))
+                .lineLimit(1)
+                .fixedSize()
+            if !confirming { status }
+            Spacer(minLength: 6)
+            if confirming {
+                Text(T("Видалити?"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Palette.signal.color)
+                    .lineLimit(1)
+                    .fixedSize()
+                MiniButton(title: T("Так"), danger: true, action: delete)
+                MiniButton(title: T("Ні"), action: keep)
+            } else {
+                RoundIconButton(icon: "pencil", help: T("Змінити"), action: edit)
+                if canDelete { RoundIconButton(icon: "trash", help: T("Видалити"), action: askDelete) }
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 5)
+        .frame(height: 32)
+        .background(Capsule().fill(Palette.paper.color.opacity(0.05)))
+        .overlay(Capsule().strokeBorder(confirming ? Palette.signal.color.opacity(0.35) : Palette.paper.color.opacity(0.08)))
+    }
+
+    @ViewBuilder private var status: some View {
+        switch row.state {
+        case .unknown:
+            EmptyView()
+        case .checking:
+            Spinner(size: 9, tint: Palette.amber)
+        case .works:
+            mark("checkmark", T("працює"), Palette.amber)
+        case .rejected:
+            mark("xmark", T("не підходить"), Palette.signal)
+        }
+    }
+
+    private func mark(_ icon: String, _ text: String, _ tint: RGB) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 9.5, weight: .bold))
+            Text(text).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+        }
+        .foregroundColor(tint.color)
+        .fixedSize()
+    }
+}
+
+/// Поле для нового ключа чи заміни (завширшки як рядки ключів), під ним «Зберегти», «Скасувати»
+/// (якщо є куди повертатись), «Отримати ключ».
+private struct KeyEditRow: View {
+    @ObservedObject var model: SettingsModel
+    let actions: SettingsActions
+    let snapshot: Bool
+    let cancellable: Bool
+
     private var input: String { model.keyInput.components(separatedBy: .whitespacesAndNewlines).joined() }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 7) {
-                Image(systemName: "key.fill")
-                    .font(.system(size: 11))
-                    .foregroundColor(model.keyTail == nil ? Palette.signal.color : Palette.amber.color)
-                Text(model.keyTail.map { T("Налаштовано · …{0}", $0) } ?? T("Не налаштовано"))
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundColor(model.keyTail == nil ? Palette.signal.color : Palette.paper.color.opacity(0.92))
-                if model.keyTail == nil {
-                    Text(T("Потрібен для розпізнавання. Безкоштовний."))
-                        .font(.system(size: 11.5))
-                        .foregroundColor(Palette.ash.color)
-                        .lineLimit(1)
-                        .padding(.leading, 4)
-                }
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            KeyField(text: $model.keyInput, placeholder: T("Встав ключ (⌘V)"), snapshot: snapshot, onSubmit: save)
+                .frame(maxWidth: controlWidth)
             HStack(spacing: 8) {
-                KeyField(text: $model.keyInput, placeholder: T("Встав ключ (⌘V)"), snapshot: snapshot, onSubmit: save)
-                    .frame(minWidth: 150)
-                PrimaryButton(title: T("Зберегти"), key: nil, icon: "checkmark", height: 30) { save() }
+                PrimaryButton(title: T("Зберегти"), key: nil, icon: "checkmark", height: 28) { save() }
                     .opacity(input.isEmpty ? 0.45 : 1)
                     .fixedSize()
-                GhostButton(title: T("Отримати ключ"), icon: "arrow.up.right", height: 30) { actions.getKey() }
+                if cancellable {
+                    GhostButton(title: T("Скасувати"), icon: "xmark", height: 28) {
+                        model.keyInput = ""
+                        model.keyEdit = .none
+                    }
                     .fixedSize()
+                }
+                LinkButton(title: T("Отримати ключ")) { actions.getKey() }
+                    .fixedSize()
+                    .padding(.leading, 4)
             }
-            .frame(maxWidth: 560, alignment: .leading)
-            result
         }
+        .padding(.bottom, 2)
     }
 
     private func save() {
         let key = input
-        guard !key.isEmpty, model.keyCheck != .checking else { return }
+        guard !key.isEmpty else { return }
         actions.saveKey(key)
     }
+}
 
-    @ViewBuilder private var result: some View {
-        switch model.keyCheck {
-        case .none:
-            EmptyView()
-        case .checking:
-            HStack(spacing: 7) {
-                Spinner(size: 10, tint: Palette.amber)
-                Text(T("Перевіряю…"))
-            }
-            .font(.system(size: 12))
-            .foregroundColor(Palette.ash.color)
-        case .works:
-            line("checkmark.circle.fill", T("Ключ працює."), Palette.amber.color, Palette.paper.color.opacity(0.85))
-        case .rejected:
-            line("exclamationmark.triangle.fill", T("Ключ не підходить. Перевір і встав ще раз."),
-                 Palette.signal.color, Palette.signal.color)
-        case .unknown:
-            line("wifi.slash", T("Немає зв'язку. Ключ перевіримо пізніше."), Palette.ash.color, Palette.ash.color)
+/// Маленька кругла кнопка зі значком (олівець, кошик).
+private struct RoundIconButton: View {
+    let icon: String
+    let help: String
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Palette.paper.color.opacity(hover ? 0.95 : 0.6))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Palette.paper.color.opacity(hover ? 0.1 : 0)))
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(help)
+        .accessibilityLabel(help)
     }
+}
 
-    private func line(_ icon: String, _ text: String, _ iconColor: Color, _ textColor: Color) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundColor(iconColor)
-            Text(text).font(.system(size: 12, weight: .medium)).foregroundColor(textColor)
-                .fixedSize(horizontal: false, vertical: true)
+/// «Так» / «Ні» у рядку ключа.
+private struct MiniButton: View {
+    let title: String
+    var danger = false
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundColor(danger ? Palette.signal.color : Palette.paper.color.opacity(hover ? 1 : 0.85))
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(height: 22)
+                .background(Capsule().fill((danger ? Palette.signal : Palette.paper).color.opacity(hover ? 0.16 : 0.08)))
+                .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .fixedSize()
+    }
+}
+
+/// Посилання: текст і стрілка, без капсули.
+private struct LinkButton: View {
+    let title: String
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                Image(systemName: "arrow.up.right").font(.system(size: 9.5, weight: .bold))
+            }
+            .foregroundColor(hover ? Palette.filament.color : Palette.amber.color)
+            .underline(hover)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
     }
 }
 
@@ -400,6 +562,7 @@ private struct RecordsSection: View {
 
 private struct SystemSection: View {
     @ObservedObject var model: SettingsModel
+    @ObservedObject var update: UpdateModel
     let actions: SettingsActions
 
     var body: some View {
@@ -411,11 +574,128 @@ private struct SystemSection: View {
                           reduceMotion: model.reduceMotion) { actions.setLaunchAtLogin($0 == "on") }
                     .frame(maxWidth: controlWidth)
             }
+            SettingBlock(title: T("Оновлення"), note: nil) {
+                UpdateBlock(update: update, actions: actions)
+            }
             SettingBlock(title: T("Видалити Voice"), note: nil) {
                 FieldButton(icon: "trash", title: T("Видалити Voice з цього Мака"), detail: "", warn: true) { actions.uninstall() }
                     .frame(maxWidth: controlWidth)
             }
         }
+    }
+}
+
+/// «Оновлення»: версія, стан (найновіша / перевіряю / є нова / завантажую / встановлюю / не вдалося) і кнопки.
+private struct UpdateBlock: View {
+    @ObservedObject var update: UpdateModel
+    let actions: SettingsActions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(T("Версія {0}", update.current))
+                .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                .foregroundColor(Palette.paper.color.opacity(0.92))
+            status
+            buttons
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        if let r = update.release {
+            switch update.stage {
+            case .none:
+                line("arrow.down.circle.fill", T("Є нова версія {0}", r.version), Palette.amber.color, Palette.amber.color)
+            case .downloading(let p):
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(T("Завантажую оновлення… {0}%", p))
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundColor(Palette.paper.color.opacity(0.85))
+                    UpdateProgress(fraction: Double(p) / 100).frame(maxWidth: 300)
+                }
+            case .installing:
+                HStack(spacing: 7) {
+                    Spinner(size: 10, tint: Palette.amber)
+                    Text(T("Встановлюю…"))
+                }
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(Palette.paper.color.opacity(0.85))
+            case .failed:
+                line("exclamationmark.triangle.fill", T("Не вдалося оновити."), Palette.signal.color, Palette.signal.color)
+            }
+        } else if update.checking {
+            HStack(spacing: 7) {
+                Spinner(size: 10, tint: Palette.amber)
+                Text(T("Перевіряю…"))
+            }
+            .font(.system(size: 12))
+            .foregroundColor(Palette.ash.color)
+        } else if update.latest {
+            line("checkmark.circle.fill", T("Це найновіша версія."), Palette.amber.color, Palette.paper.color.opacity(0.85))
+        }
+    }
+
+    /// Кнопки в рядок; не влазять (вузьке вікно, російська) — «Перевірити зараз» нижче.
+    private var buttons: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                releaseButtons
+                checkButton
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) { releaseButtons }
+                checkButton
+            }
+        }
+    }
+
+    @ViewBuilder private var releaseButtons: some View {
+        if update.release != nil && update.stage == .none {
+            PrimaryButton(title: T("Оновити"), key: nil, icon: "arrow.down", height: 30) { actions.update() }
+                .fixedSize()
+            GhostButton(title: T("Що нового"), icon: "arrow.up.right", height: 30) { actions.openReleasePage() }
+                .fixedSize()
+        } else if update.release != nil && update.stage == .failed {
+            PrimaryButton(title: T("Спробувати ще"), key: nil, icon: "arrow.clockwise", height: 30) { actions.update() }
+                .fixedSize()
+            GhostButton(title: T("Завантажити вручну"), icon: "arrow.up.right", height: 30) { actions.openReleasePage() }
+                .fixedSize()
+        }
+    }
+
+    @ViewBuilder private var checkButton: some View {
+        if !update.busy {
+            GhostButton(title: T("Перевірити зараз"), icon: "arrow.triangle.2.circlepath", height: 30) {
+                if !update.checking { actions.checkUpdates() }
+            }
+            .opacity(update.checking ? 0.45 : 1)
+            .fixedSize()
+        }
+    }
+
+    private func line(_ icon: String, _ text: String, _ iconColor: Color, _ textColor: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundColor(iconColor)
+            Text(text).font(.system(size: 12, weight: .medium)).foregroundColor(textColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Тонка смужка поступу (завантаження оновлення).
+struct UpdateProgress: View {
+    let fraction: Double
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Palette.paper.color.opacity(0.1))
+                Capsule()
+                    .fill(LinearGradient(colors: [Palette.ember.color, Palette.amber.color, Palette.filament.color],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(3, g.size.width * clamp01(fraction)))
+            }
+        }
+        .frame(height: 3)
     }
 }
 
@@ -633,11 +913,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var monitor: Any?
     let model: SettingsModel
     private let lab: SoundLab
+    private let update: UpdateModel
     private let actions: SettingsActions
 
-    init(model: SettingsModel, lab: SoundLab, actions: SettingsActions) {
+    init(model: SettingsModel, lab: SoundLab, actions: SettingsActions, update: UpdateModel = UpdateModel()) {
         self.model = model
         self.lab = lab
+        self.update = update
         self.actions = actions
         super.init()
     }
@@ -677,7 +959,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         fx.material = .hudWindow
         fx.blendingMode = .behindWindow
         fx.state = .active
-        let h = NSHostingView(rootView: SettingsView(model: model, lab: lab, actions: actions))
+        let h = NSHostingView(rootView: SettingsView(model: model, lab: lab, update: update, actions: actions))
         h.sizingOptions = [.minSize]
         h.translatesAutoresizingMaskIntoConstraints = false
         fx.addSubview(h)

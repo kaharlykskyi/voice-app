@@ -42,7 +42,12 @@ jobs:
         run: cargo test -p voice-core
       - name: Build Voice.exe
         working-directory: windows
-        run: cargo build --release -p voice
+        shell: pwsh
+        # версія з мітки (без «v») — її Voice порівнює з останнім випуском
+        run: |
+          $env:VOICE_VERSION = "$env:GITHUB_REF_NAME".TrimStart('v')
+          cargo build --release -p voice
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Inno Setup
         shell: pwsh
         run: |

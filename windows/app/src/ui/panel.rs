@@ -2,11 +2,12 @@
 //! Угорі — стан і шестірня (відкриває вікно «Налаштування»); на сторінках — «‹ Назад» (і Esc). Далі остання
 //! диктовка: текст книжковим шрифтом і кнопки «Копіювати» / «Вставити». Нижче — попередні диктовки (клік копіює),
 //! історія, статистика, підказка клавіш, вихід. Залишок кредитів вводиться на окремій сторінці панелі.
+//! Є нова версія — угорі бурштиновий блок: «Оновити» / «Що нового», відсотки завантаження, «Не вдалося оновити.».
 use super::widgets::*;
 use crate::i18n::{self, group, plural, t, tf, usd};
-use crate::model::{Phase, TriggerKey};
+use crate::model::{Phase, TriggerKey, UpdateView};
 use crate::theme::{op, Palette};
-use egui::{pos2, vec2, Align2, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui};
+use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui};
 use egui_phosphor::{fill as phf, regular as ph};
 use std::collections::HashSet;
 use voice_core::history::{EntryStatus, HistoryStore, FREE_CREDIT_USD};
@@ -58,6 +59,8 @@ pub struct PanelModel {
     pub credit_input: String,
     /// найбільша висота панелі (робоча область екрана); вміст вищий — прокручується. 0 — без обмеження
     pub max_height: f32,
+    /// нова версія: блок угорі головної сторінки
+    pub update: UpdateView,
     /// для перевірки вигляду: час замість живого таймера
     pub snapshot: bool,
 }
@@ -83,6 +86,10 @@ pub enum Action {
     /// «Вставити ключ»: вікно налаштувань на ключі (поле заповнюється з буфера, якщо там ключ)
     EditKey,
     GetKey,
+    /// «Оновити» / «Спробувати ще»
+    Update,
+    /// «Що нового» / «Завантажити вручну»: сторінка випуску
+    UpdatePage,
     Stop,
     Cancel,
     Quit,
@@ -209,9 +216,11 @@ fn status_chip(ui: &mut Ui, m: &PanelModel, right: f32, cy: f32) {
 
 fn main_page(ui: &mut Ui, m: &mut PanelModel, store: &HistoryStore, retrying: &HashSet<String>, out: &mut Vec<Action>) {
     let list = takes(store, 5);
+    update_notice(ui, &m.update, out);
     if !m.mic_ok || !m.hotkey_ok {
         notice(
             ui,
+            Palette::SIGNAL,
             if !m.mic_ok { t("Немає доступу до мікрофона") } else { t("Клавіші не слухаються") },
             if !m.mic_ok {
                 t("Дозволь його в налаштуваннях системи.")
@@ -229,6 +238,7 @@ fn main_page(ui: &mut Ui, m: &mut PanelModel, store: &HistoryStore, retrying: &H
     if m.key_tail.is_none() {
         notice(
             ui,
+            Palette::SIGNAL,
             t("Немає ключа AssemblyAI"),
             t("Без нього Voice не розпізнає голос."),
             |ui, out| {
@@ -301,28 +311,82 @@ fn main_page(ui: &mut Ui, m: &mut PanelModel, store: &HistoryStore, retrying: &H
     ui.add_space(6.0);
 }
 
-/// Червонуватий блок з поясненням і діями (немає дозволу, немає ключа).
-fn notice(ui: &mut Ui, title: &str, text: &str, actions: impl FnOnce(&mut Ui, &mut Vec<Action>), out: &mut Vec<Action>) {
+/// Блок з поясненням і діями: червонуватий (немає дозволу, немає ключа) чи бурштиновий (нова версія).
+fn notice(ui: &mut Ui, tint: Color32, title: &str, text: &str, actions: impl FnOnce(&mut Ui, &mut Vec<Action>), out: &mut Vec<Action>) {
+    notice_box(ui, tint, title, |ui, w| {
+        let g = wrapped(ui, text, font(12.0), Palette::ASH, w, 5, 0.0);
+        let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+        ui.painter().galley(r.min, g, Palette::ASH);
+        ui.add_space(10.0);
+        actions(ui, out);
+    });
+}
+
+/// Рамка блоку й заголовок кольору `tint`; решту (ширина всередині — другий аргумент) додає `body`.
+fn notice_box(ui: &mut Ui, tint: Color32, title: &str, body: impl FnOnce(&mut Ui, f32)) {
     pad(ui, 16.0, 16.0, |ui| {
         let w = ui.available_width();
         let frame = egui::Frame::new()
             .inner_margin(12.0)
             .corner_radius(CornerRadius::same(10))
-            .fill(op(Palette::SIGNAL, 0.08))
-            .stroke(Stroke::new(1.0, op(Palette::SIGNAL, 0.25)));
+            .fill(op(tint, 0.08))
+            .stroke(Stroke::new(1.0, op(tint, 0.25)));
         frame.show(ui, |ui| {
             ui.set_width(w - 24.0);
-            let g = wrapped(ui, title, font_semi(13.0), Palette::SIGNAL, w - 24.0, 2, 0.0);
+            let g = wrapped(ui, title, font_semi(13.0), tint, w - 24.0, 2, 0.0);
             let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
-            ui.painter().galley(r.min, g, Palette::SIGNAL);
+            ui.painter().galley(r.min, g, tint);
             ui.add_space(5.0);
-            let g = wrapped(ui, text, font(12.0), Palette::ASH, w - 24.0, 5, 0.0);
-            let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
-            ui.painter().galley(r.min, g, Palette::ASH);
-            ui.add_space(10.0);
-            actions(ui, out);
+            body(ui, w - 24.0);
         });
         ui.add_space(12.0);
+    });
+}
+
+/// Рядок стану під заголовком блоку (сірий чи червоний).
+fn status_line(ui: &mut Ui, text: &str, color: Color32, w: f32) {
+    let g = wrapped(ui, text, font(12.0), color, w, 2, 0.0);
+    let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+    ui.painter().galley(r.min, g, color);
+}
+
+/// Нова версія: «Оновити» / «Що нового»; завантаження з відсотками; «Встановлюю…»; збій і що робити далі.
+fn update_notice(ui: &mut Ui, u: &UpdateView, out: &mut Vec<Action>) {
+    let Some(v) = u.offered() else { return };
+    notice_box(ui, Palette::AMBER, &tf("Є нова версія {0}", &[&v]), |ui, w| match u {
+        UpdateView::Downloading(_, p) => {
+            status_line(ui, &tf("Завантажую оновлення… {0}%", &[p]), Palette::ASH, w);
+            ui.add_space(8.0);
+            let (r, _) = ui.allocate_exact_size(vec2(w, 4.0), Sense::hover());
+            credit_gauge(ui, r, *p as f64 / 100.0);
+            ui.add_space(2.0);
+        }
+        UpdateView::Installing(_) => status_line(ui, t("Встановлюю…"), Palette::ASH, w),
+        UpdateView::Failed(_) => {
+            status_line(ui, t("Не вдалося оновити."), Palette::SIGNAL, w);
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if primary_button(ui, t("Спробувати ще"), None, ph::ARROW_CLOCKWISE, 28.0).clicked() {
+                    out.push(Action::Update);
+                }
+                ui.add_space(8.0);
+                if ghost_button(ui, t("Завантажити вручну"), ph::ARROW_UP_RIGHT, None, 28.0).clicked() {
+                    out.push(Action::UpdatePage);
+                }
+            });
+        }
+        _ => {
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                if primary_button(ui, t("Оновити"), None, ph::DOWNLOAD_SIMPLE, 28.0).clicked() {
+                    out.push(Action::Update);
+                }
+                ui.add_space(8.0);
+                if ghost_button(ui, t("Що нового"), ph::ARROW_UP_RIGHT, None, 28.0).clicked() {
+                    out.push(Action::UpdatePage);
+                }
+            });
+        }
     });
 }
 

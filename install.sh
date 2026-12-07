@@ -5,6 +5,7 @@
 #   ./install.sh --remove — зупинити і прибрати програму (дані в Application Support/Voice лишаються)
 #   VOICE_ADHOC=1 ./install.sh — підпис ad-hoc, без окремої в'язки (дозволи злітатимуть після кожного перезбирання)
 #   VOICE_UNIVERSAL=1 ./install.sh --build — одна програма і для Apple Silicon, і для Intel (так збирає release.sh)
+#   VOICE_VERSION=1.3.0 ./install.sh --build — інша версія в Info.plist (до підпису; так перевіряють оновлення)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -103,6 +104,9 @@ else
   swiftc -O -module-name Voice "${EXTRA[@]}" -target "$TARGET" -o "$BUILT/Contents/MacOS/Voice" *.swift
 fi
 cp Info.plist "$BUILT/Contents/Info.plist"
+if [[ -n "${VOICE_VERSION:-}" ]]; then
+  /usr/bin/plutil -replace CFBundleShortVersionString -string "${VOICE_VERSION#v}" "$BUILT/Contents/Info.plist"
+fi
 cp AppIcon.icns "$BUILT/Contents/Resources/AppIcon.icns"
 # тексти інтерфейсу англійською й російською (спільна таблиця з Windows-версією)
 cp i18n/strings.json "$BUILT/Contents/Resources/strings.json"
@@ -175,6 +179,16 @@ EOF
     fi
     PASS=$(<"$SIGNDIR/pass")
     security unlock-keychain -p "$PASS" "$KC"
+    # Є сертифікат випусків (той, яким підписано Voice на GitHub) — підписуємо ним, щоб і зібране тут,
+    # і завантажене мало один підпис: тоді оновлення по повітрю приходять і дозволи не злітають.
+    REL="$SIGNDIR/release"
+    if [[ -f "$REL/voice-release.p12" && -f "$REL/p12-password" ]]; then
+      if ! security find-identity -p codesigning "$KC" | grep -q '"Voice Release Signing"'; then
+        security import "$REL/voice-release.p12" -k "$KC" -P "$(<"$REL/p12-password")" -T /usr/bin/codesign >/dev/null
+        security set-key-partition-list -S apple-tool:,apple: -s -k "$PASS" "$KC" >/dev/null
+      fi
+      CN="Voice Release Signing"
+    fi
     # у списку буде CSSMERR_TP_NOT_TRUSTED — так і має бути, codesign його бере
     SHA1=$(security find-identity -p codesigning "$KC" | awk -v cn="\"$CN\"" 'index($0, cn) {print $2; exit}')
     [[ "$SHA1" =~ '^[0-9A-F]{40}$' ]] || { echo "не знайшов сертифікат «$CN» у $KC" >&2; exit 1; }

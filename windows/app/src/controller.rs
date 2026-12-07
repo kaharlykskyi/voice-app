@@ -9,27 +9,29 @@
 use crate::audio::Recorder;
 use crate::barview::BarView;
 use crate::i18n::{self, t, tf, Lang};
-use crate::model::{BarStyle, Cue, Phase, TriggerKey};
+use crate::model::{BarStyle, Cue, Phase, TriggerKey, UpdateView};
 use crate::platform::{self, KeyAction};
 use crate::sounds::Sounds;
 use crate::ui::onboarding::{self, OnboardingAction, OnboardingError, OnboardingModel};
 use crate::ui::panel::{Action, Page, PanelModel};
-use crate::ui::settings::{KeyNote, Section, SettingsAction, SettingsModel};
+use crate::ui::settings::{KeyEdit, KeyRow, KeyStatus, Section, SettingsAction, SettingsModel};
 use crate::ui::sounds::{SoundsAction, SoundsState};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use voice_bar::{BarState, BarTint};
 use voice_core::aai::{self, Failure, Outcome};
 use voice_core::dictation::{dictate, dictation_language, LiveDictation};
 use voice_core::history::{Engine, Entry, EntryStatus, HistoryStore};
-use voice_core::keys::{key_tail, load_keys, looks_like_key, save_key_first, start_index};
+use voice_core::keys::{self as keys, key_tail, load_keys, looks_like_key, save_key_first, start_index};
 use voice_core::logic::{self, VoiceActivity};
 use voice_core::settings::{CreditCheck, Settings, LANGUAGES};
 use voice_core::text::{file_size, ua1, ua_plural};
 use voice_core::time::{file_stamp, mono_now, ms_since, now};
 use voice_core::vlog;
 use voice_core::wav::{make_wav, repair_wav, wav_samples, WAV_RATE};
+
+mod update;
 
 pub const MAX_RECORDING_SECONDS: f64 = 600.0;
 pub const MIN_RECORDING_SECONDS: f64 = 0.3;
@@ -49,6 +51,12 @@ pub enum UserEvent {
     /// перевірка ключа у вікні першого запуску
     OnboardingChecked(String, Option<bool>),
     Online(bool),
+    /// оновлення: перевірено (Ok(None) — це найновіша), вручну чи само
+    UpdateChecked { result: Result<Option<voice_core::update::Release>, String>, manual: bool },
+    /// оновлення завантажується: відсотки
+    UpdateProgress(u8),
+    /// встановлювач завантажено й перевірено (шлях) або ні (чому)
+    UpdateDownloaded(Result<std::path::PathBuf, String>),
     Tray(tray_icon::TrayIconEvent),
     Menu(tray_icon::menu::MenuEvent),
     Wake,
@@ -86,6 +94,10 @@ enum Timer {
     RetryPending,
     OnlineCheck,
     ClosePanel,
+    /// перевірити оновлення (і наступна перевірка — за 6 год)
+    UpdateCheck,
+    /// поставити завантажене оновлення, щойно Voice нічого не робить
+    UpdateInstall,
 }
 
 /// Що програма просить у оболонки (вікна, трей) після обробки події.
@@ -108,6 +120,8 @@ pub enum ShellCmd {
     /// змінилась мова інтерфейсу: перекласти меню трею й заголовки вікон
     LanguageChanged,
     TrayIcon(Phase),
+    /// змінився стан оновлення: пункт «Оновити до …» у меню трею
+    UpdateMenu,
     Quit,
 }
 
@@ -138,11 +152,20 @@ pub struct Controller {
     rec_start_mono: f64,
     last_warm: f64,
     last_good_key: Option<String>,
+    /// остання перевірка кожного ключа (за цей запуск) — позначки в списку ключів
+    key_status: HashMap<String, KeyStatus>,
     online: bool,
     timers: Vec<(Instant, Timer)>,
     started: Instant,
     preview_until: Option<f64>,
     preview_transcribing: bool,
+    /// оновлення: що показувати, знайдений випуск, перевірка в дорозі, завантажений встановлювач
+    pub update: UpdateView,
+    update_release: Option<voice_core::update::Release>,
+    update_before_check: UpdateView,
+    update_checking: bool,
+    update_ready: Option<std::path::PathBuf>,
+    update_waiting_logged: bool,
 }
 
 impl Controller {
@@ -179,11 +202,18 @@ impl Controller {
             rec_start_mono: 0.0,
             last_warm: 0.0,
             last_good_key: None,
+            key_status: HashMap::new(),
             online: true,
             timers: Vec::new(),
             started: Instant::now(),
             preview_until: None,
             preview_transcribing: false,
+            update: UpdateView::Unknown,
+            update_release: None,
+            update_before_check: UpdateView::Unknown,
+            update_checking: false,
+            update_ready: None,
+            update_waiting_logged: false,
         }
     }
 
@@ -233,6 +263,7 @@ impl Controller {
         }
         self.after(4.0, Timer::RetryPending);
         self.after(20.0, Timer::OnlineCheck);
+        self.update_launch();
         // ключа ще немає — вікно першого запуску (без ключа Voice нічого не вміє)
         if load_keys().is_empty() {
             vlog!("ключа AssemblyAI немає — показую вікно першого запуску");
@@ -252,19 +283,24 @@ impl Controller {
         m.hotkey_ok = platform::keys_installed();
         m.trigger = Some(TriggerKey::by_id(&self.settings.trigger));
         m.credit = self.settings.credit.clone();
-        m.key_tail = load_keys().first().map(|k| key_tail(k));
-        let key_tail = m.key_tail.clone();
+        let all_keys = load_keys();
+        m.key_tail = all_keys.first().map(|k| key_tail(k));
         if self.copied_at.is_some_and(|t| t.elapsed() > Duration::from_millis(1500)) {
             m.copied_id = None;
             self.copied_at = None;
         }
         let p = &mut self.prefs;
-        p.key_tail = key_tail;
+        p.keys = all_keys
+            .iter()
+            .map(|k| KeyRow { tail: key_tail(k), status: self.key_status.get(k).copied().unwrap_or_default() })
+            .collect();
         p.language = self.settings.language.clone();
         p.ui_language = self.settings.ui_language.clone();
         p.trigger = TriggerKey::by_id(&self.settings.trigger);
         p.style = BarStyle::by_id(&self.settings.style);
         p.audio_limit_mb = self.settings.audio_limit_mb;
+        p.update = self.update.clone();
+        self.panel.update = self.update.clone();
         self.shell.push(ShellCmd::TrayIcon(self.phase));
     }
 
@@ -293,6 +329,9 @@ impl Controller {
                     self.after(2.0, Timer::RetryPending);
                 }
             }
+            UserEvent::UpdateChecked { result, manual } => self.update_checked(result, manual),
+            UserEvent::UpdateProgress(p) => self.update_progress(p),
+            UserEvent::UpdateDownloaded(r) => self.update_downloaded(r),
             UserEvent::Tray(_) | UserEvent::Menu(_) | UserEvent::Wake => {}
         }
     }
@@ -318,6 +357,8 @@ impl Controller {
                     self.after(20.0, Timer::OnlineCheck);
                 }
                 Timer::ClosePanel => self.shell.push(ShellCmd::ClosePanel),
+                Timer::UpdateCheck => self.update_timer(),
+                Timer::UpdateInstall => self.install_when_idle(),
             }
         }
     }
@@ -973,6 +1014,11 @@ impl Controller {
                 platform::open_mic_settings();
             }
             Action::GetKey => platform::open_url(onboarding::API_KEYS_URL),
+            Action::Update => self.start_update(),
+            Action::UpdatePage => {
+                self.shell.push(ShellCmd::ClosePanel);
+                self.open_release_page();
+            }
             Action::Stop => {
                 self.shell.push(ShellCmd::ClosePanel);
                 self.stop_recording();
@@ -988,36 +1034,51 @@ impl Controller {
 
     // MARK: - Вікно «Налаштування»
 
-    /// Перед показом вікна: свіжі дані (автозапуск, словник, місце, звуки), ключ із буфера, без підтверджень.
+    /// Перед показом вікна: свіжі дані (автозапуск, словник, місце, звуки), без підтверджень;
+    /// ключів немає — поле для ключа (з буфера, якщо там ключ) і курсор у ньому.
     pub fn prepare_settings(&mut self, section: Option<Section>) {
         if let Some(s) = section {
             self.prefs.section = s;
         }
+        self.refresh();
         self.prefs.reset_transient();
-        if self.prefs.key_note != Some(KeyNote::Checking) {
-            self.prefs.key_note = None;
-        }
+        self.prefs.key_offline = false;
         self.prefs.login = platform::launch_at_login();
         self.prefs.vocabulary_size = logic::vocabulary_terms(&logic::dictionary_text()).len();
         self.prefs.sounds = SoundsState::new(&self.settings.sound_set, self.settings.sound_volume);
         self.update_audio_usage();
-        // у буфері ключ AssemblyAI, інший за теперішній — одразу в поле
-        if self.prefs.key_input.is_empty() {
-            let clip = platform::clipboard_text().unwrap_or_default().trim().to_string();
-            let had = load_keys().first().map(|k| key_tail(k));
-            if looks_like_key(&clip) && Some(key_tail(&clip)) != had {
-                self.prefs.key_input = clip;
+        if load_keys().is_empty() {
+            self.prefs.key_edit = Some(KeyEdit::Add);
+            self.key_from_clipboard();
+            if self.prefs.section == Section::Dictation {
+                self.prefs.focus_key = true;
             }
-        }
-        if self.prefs.section == Section::Dictation && self.prefs.key_tail.is_none() {
-            self.prefs.focus_key = true;
         }
         self.refresh();
     }
 
+    /// У буфері ключ AssemblyAI, якого ще немає в списку, — одразу в поле.
+    fn key_from_clipboard(&mut self) {
+        if !self.prefs.key_input.is_empty() {
+            return;
+        }
+        let clip = platform::clipboard_text().unwrap_or_default().trim().to_string();
+        if looks_like_key(&clip) && !load_keys().contains(&clip) {
+            self.prefs.key_input = clip;
+        }
+    }
+
     pub fn settings_action(&mut self, a: SettingsAction) {
         match a {
-            SettingsAction::SaveKey(key) => self.save_key(key),
+            SettingsAction::EditKey(e) => {
+                self.prefs.key_edit = Some(e);
+                self.prefs.key_delete = None;
+                self.prefs.key_input.clear();
+                self.key_from_clipboard();
+                self.prefs.focus_key = true;
+            }
+            SettingsAction::SaveKey(e, key) => self.save_key(e, key),
+            SettingsAction::DeleteKey(i) => self.delete_key(i),
             SettingsAction::GetKey => platform::open_url(onboarding::API_KEYS_URL),
             SettingsAction::SetLanguage(l) => {
                 if l != self.settings.language && LANGUAGES.contains(&l) {
@@ -1080,6 +1141,9 @@ impl Controller {
                 vlog!("автозапуск: {}", if on { "увімкнено" } else { "вимкнено" });
             }
             SettingsAction::Uninstall => self.uninstall(),
+            SettingsAction::Update => self.start_update(),
+            SettingsAction::UpdatePage => self.open_release_page(),
+            SettingsAction::CheckUpdates => self.check_updates(true),
         }
         self.refresh();
     }
@@ -1157,6 +1221,7 @@ impl Controller {
             Some(true) => {
                 save_key_first(&key);
                 self.last_good_key = Some(key_tail(&key));
+                self.key_status.insert(key.clone(), KeyStatus::Works);
                 self.onboarding = OnboardingModel::default();
                 self.onboarding_open = false;
                 self.shell.push(ShellCmd::CloseOnboarding);
@@ -1169,13 +1234,32 @@ impl Controller {
         self.refresh();
     }
 
-    /// Новий ключ AssemblyAI: першим у keys.txt і одразу перевірити, чи AssemblyAI його приймає.
-    fn save_key(&mut self, key: String) {
-        save_key_first(&key);
-        self.last_good_key = Some(key_tail(&key));
-        vlog!("ключ AssemblyAI збережено (…{})", key_tail(&key));
+    /// Ключ AssemblyAI із «Налаштувань»: у кінець списку (без повторів) чи замість того, що на місці `i`
+    /// (решта лишаються як були), і одразу перевірити, чи AssemblyAI його приймає.
+    fn save_key(&mut self, edit: KeyEdit, key: String) {
+        let before = load_keys();
+        let after = match edit {
+            KeyEdit::Add => keys::append(&before, &key),
+            KeyEdit::Replace(i) => keys::replace_at(&before, i, &key),
+        };
+        keys::save_keys(&after);
+        // основний ключ (перший) — з нього й починати
+        if after.first() == Some(&key) {
+            self.last_good_key = Some(key_tail(&key));
+        }
+        match edit {
+            KeyEdit::Replace(i) if i < before.len() => {
+                vlog!("ключ AssemblyAI …{} замінено на …{}", key_tail(&before[i]), key_tail(&key));
+                if !after.contains(&before[i]) {
+                    self.key_status.remove(&before[i]);
+                }
+            }
+            _ => vlog!("ключ AssemblyAI додано (…{}, {} із {})", key_tail(&key), after.iter().position(|k| *k == key).unwrap_or(0) + 1, after.len()),
+        }
         self.prefs.key_input.clear();
-        self.prefs.key_note = Some(KeyNote::Checking);
+        self.prefs.key_edit = None;
+        self.prefs.key_offline = false;
+        self.key_status.insert(key.clone(), KeyStatus::Checking);
         if self.phase == Phase::Idle {
             self.bar.show(BarState::message("key.fill", BarTint::Neutral, t("Перевіряю…"), None), Some(8.0));
         }
@@ -1184,6 +1268,18 @@ impl Controller {
             let ok = aai::check_key(&key);
             n.send(UserEvent::KeyChecked(key, ok));
         });
+        self.refresh();
+    }
+
+    /// Видалити ключ на місці `i` (останній лишається: без ключа Voice не диктує).
+    fn delete_key(&mut self, i: usize) {
+        let before = load_keys();
+        if before.len() < 2 || i >= before.len() {
+            return;
+        }
+        keys::save_keys(&keys::remove_at(&before, i));
+        self.key_status.remove(&before[i]);
+        vlog!("ключ AssemblyAI …{} видалено (лишилось {})", key_tail(&before[i]), before.len() - 1);
         self.refresh();
     }
 
@@ -1197,11 +1293,13 @@ impl Controller {
                 None => "не з'ясовано",
             }
         );
-        self.prefs.key_note = Some(match ok {
-            Some(true) => KeyNote::Works,
-            Some(false) => KeyNote::Rejected,
-            None => KeyNote::Offline,
-        });
+        match ok {
+            Some(true) => self.key_status.insert(key.to_string(), KeyStatus::Works),
+            Some(false) => self.key_status.insert(key.to_string(), KeyStatus::Rejected),
+            None => self.key_status.remove(key),
+        };
+        self.prefs.key_offline = ok.is_none();
+        self.refresh();
         if self.phase != Phase::Idle {
             return;
         }

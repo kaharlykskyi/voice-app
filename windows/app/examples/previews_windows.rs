@@ -5,10 +5,10 @@
 //! нерозпізнана, та, що розпізнається, і скасована. Якщо історії немає — набір-приклад.
 use egui_kittest::Harness;
 use voice::i18n::{set_lang, Lang};
-use voice::model::{BarStyle, Cue, TriggerKey};
+use voice::model::{BarStyle, Cue, TriggerKey, UpdateView};
 use voice::ui::history::{history_ui, HistoryState, PlaybackInfo, Waveforms};
 use voice::ui::onboarding::{onboarding_ui, OnboardingError, OnboardingModel};
-use voice::ui::settings::{settings_ui, Section, SettingsModel};
+use voice::ui::settings::{settings_ui, KeyEdit, KeyRow, KeyStatus, Section, SettingsModel};
 use voice::ui::sounds::{sound_list, SoundsState};
 use voice_core::history::{Entry, EntryStatus, HistoryStore};
 
@@ -86,7 +86,12 @@ fn history(dir: &str, name: &str, store: &HistoryStore, waves: &Waveforms, size:
 fn settings_model(section: Section) -> SettingsModel {
     let mut m = SettingsModel::default();
     m.section = section;
-    m.key_tail = Some("9f3c1a".into());
+    m.keys = vec![
+        KeyRow { tail: "564e30".into(), status: KeyStatus::Works },
+        KeyRow { tail: "9f3c1a".into(), status: KeyStatus::Unknown },
+    ];
+    m.version = "1.2.0".into();
+    m.update = UpdateView::Latest;
     m.trigger = TriggerKey::RIGHT_ALT;
     m.style = BarStyle::Wave;
     m.vocabulary_size = 24;
@@ -142,12 +147,36 @@ fn main() {
             settings_png(&dir, &format!("settings_{}{sfx}.png", section.id()), settings_size, settings_model(section));
         }
         // і найменшого, і з тим, що з'являється після дій
+        // ключі: без жодного (одразу поле); заміна першого; новий у кінці; три ключі з різними перевірками
+        // і «Видалити?» у рядку
         let mut m = settings_model(Section::Dictation);
-        m.key_tail = None;
+        m.keys.clear();
         m.key_input = "0123456789abcdef0123456789abcdef".into();
-        m.key_note = Some(voice::ui::settings::KeyNote::Rejected);
         m.language = "en".into();
         settings_png(&dir, &format!("settings_dictation_nokey{sfx}.png"), voice::ui::settings::MIN_SIZE, m);
+        let mut m = settings_model(Section::Dictation);
+        m.key_edit = Some(KeyEdit::Replace(0));
+        m.key_input = "0123456789abcdef0123456789abcdef".into();
+        settings_png(&dir, &format!("settings_dictation_editing{sfx}.png"), settings_size, m);
+        let mut m = settings_model(Section::Dictation);
+        m.key_edit = Some(KeyEdit::Add);
+        settings_png(&dir, &format!("settings_dictation_adding{sfx}.png"), settings_size, m);
+        let mut m = settings_model(Section::Dictation);
+        m.keys[1].status = KeyStatus::Rejected;
+        m.keys.push(KeyRow { tail: "0d77b2".into(), status: KeyStatus::Checking });
+        m.key_delete = Some(1);
+        m.key_offline = true;
+        settings_png(&dir, &format!("settings_dictation_keys{sfx}.png"), voice::ui::settings::MIN_SIZE, m);
+        // оновлення: є нова, завантажується, не вдалося
+        for (name, u) in [
+            ("update", UpdateView::Available("1.3.0".into())),
+            ("downloading", UpdateView::Downloading("1.3.0".into(), 45)),
+            ("failed", UpdateView::Failed("1.3.0".into())),
+        ] {
+            let mut m = settings_model(Section::System);
+            m.update = u;
+            settings_png(&dir, &format!("settings_system_{name}{sfx}.png"), settings_size, m);
+        }
         let mut m = settings_model(Section::Recordings);
         m.confirm = Some(voice::ui::settings::Confirm::DeleteAudio);
         m.audio_limit_mb = 0;

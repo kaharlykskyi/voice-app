@@ -108,3 +108,36 @@ impl Cue {
         }
     }
 }
+
+/// Оновлення — так його показують панель, «Налаштування» і меню трею.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum UpdateView {
+    /// ще не перевіряли (або перевірка не вдалась — мовчки)
+    #[default]
+    Unknown,
+    Checking,
+    /// це найновіша версія
+    Latest,
+    /// є нова версія (без «v»)
+    Available(String),
+    /// завантажується: версія, відсотки
+    Downloading(String, u8),
+    /// завантажено, ставиться (або чекає, поки скінчиться диктовка)
+    Installing(String),
+    Failed(String),
+}
+
+impl UpdateView {
+    /// Нова версія, якщо вона є (тоді в панелі блок угорі, а в треї — «Оновити до …»).
+    pub fn offered(&self) -> Option<&str> {
+        match self {
+            UpdateView::Available(v) | UpdateView::Downloading(v, _) | UpdateView::Installing(v) | UpdateView::Failed(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// Чи можна почати оновлення (зараз нічого не завантажується й не ставиться).
+    pub fn can_start(&self) -> bool {
+        matches!(self, UpdateView::Available(_) | UpdateView::Failed(_))
+    }
+}

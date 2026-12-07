@@ -28,6 +28,8 @@ pub struct Settings {
     /// скільки місця може займати звук диктовок, МБ (двійкові); 0 — без обмежень
     pub audio_limit_mb: u32,
     pub credit: Option<CreditCheck>,
+    /// з якої версії щойно оновились (нова версія покаже «Оновлено до …» один раз і зітре)
+    pub updated_from: Option<String>,
 }
 
 /// Мови, які знає Voice (і для диктовки, і для інтерфейсу).
@@ -46,6 +48,7 @@ impl Default for Settings {
             ui_language: "uk".into(),
             audio_limit_mb: DEFAULT_AUDIO_LIMIT_MB,
             credit: None,
+            updated_from: None,
         }
     }
 }
@@ -88,6 +91,7 @@ impl Settings {
         if let (Some(usd), Some(at)) = (o["credit_usd"].as_f64(), o["credit_at"].as_str().and_then(parse_iso)) {
             s.credit = Some(CreditCheck { usd, at });
         }
+        s.updated_from = o["updated_from"].as_str().map(str::trim).filter(|v| !v.is_empty()).map(String::from);
         s
     }
 
@@ -102,6 +106,7 @@ impl Settings {
             "audio_limit_mb": self.audio_limit_mb,
             "credit_usd": self.credit.as_ref().map(|c| (c.usd * 100.0).round() / 100.0),
             "credit_at": self.credit.as_ref().map(|c| iso(&c.at)),
+            "updated_from": self.updated_from,
         });
         let text = serde_json::to_string_pretty(&v).unwrap_or_default() + "\n";
         crate::paths::ensure_dirs();
@@ -123,5 +128,13 @@ mod tests {
         assert_eq!((s.language.as_str(), s.ui_language.as_str(), s.audio_limit_mb), ("uk", "uk", 300));
         let s = Settings::from_json(&json!({"audio_limit_mb": "big"}));
         assert_eq!(s.audio_limit_mb, 300);
+    }
+
+    #[test]
+    fn updated_from() {
+        assert_eq!(Settings::from_json(&json!({})).updated_from, None);
+        assert_eq!(Settings::from_json(&json!({"updated_from": null})).updated_from, None);
+        assert_eq!(Settings::from_json(&json!({"updated_from": ""})).updated_from, None);
+        assert_eq!(Settings::from_json(&json!({"updated_from": "1.2.0"})).updated_from.as_deref(), Some("1.2.0"));
     }
 }
