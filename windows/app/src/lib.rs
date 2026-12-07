@@ -4,6 +4,7 @@ pub mod audio;
 pub mod barview;
 pub mod controller;
 pub mod gui;
+pub mod i18n;
 pub mod icons;
 pub mod model;
 pub mod platform;

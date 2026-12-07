@@ -9,10 +9,18 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 const DICTATION_HOST: &str = "https://dictation.assemblyai.com";
-/// Лише російська: Dictation не знає української (українська йде файлом через /v2/transcript, див. aai.rs).
+/// Російська або англійська: Dictation не знає української (українська йде файлом через /v2/transcript, див. aai.rs).
 /// Дослівний текст: їхнє переписування мовною моделлю («fast» — найшвидше) викидає «окей» і подібне, його не беремо.
 /// Підказку словника теж не шлемо: на записах вона вписувала терміни туди, де їх не казали; словник діє замінами.
-const DICTATION_CONFIG: &str = r#"{"language_codes": ["ru"], "rewrite_mode": "fast", "sample_rate": 16000, "channels": 1}"#;
+fn dictation_config(language: &str) -> String {
+    let code = if language == "en" { "en" } else { "ru" };
+    format!(r#"{{"language_codes": ["{code}"], "rewrite_mode": "fast", "sample_rate": 16000, "channels": 1}}"#)
+}
+
+/// Чи вміє цю мову Dictation (звук на сервер під час запису): російська й англійська — так, українська — ні.
+pub fn dictation_language(language: &str) -> bool {
+    language == "ru" || language == "en"
+}
 const WAV_RATE: usize = 16000;
 
 /// Скільки чекати цілий файл: довгий запис і вантажиться довше.
@@ -24,10 +32,11 @@ fn boundary() -> String {
     format!("voice-{:016x}{:016x}", fastrand::u64(..), fastrand::u64(..))
 }
 
-fn multipart_head(boundary: &str, audio_type: &str) -> Vec<u8> {
+fn multipart_head(boundary: &str, audio_type: &str, language: &str) -> Vec<u8> {
+    let config = dictation_config(language);
     format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"config\"\r\nContent-Type: application/json\r\n\r\n\
-         {DICTATION_CONFIG}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"voice\"\r\n\
+         {config}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"voice\"\r\n\
          Content-Type: {audio_type}\r\n\r\n"
     )
     .into_bytes()
@@ -59,10 +68,10 @@ fn answer(result: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Resu
     Err(format!("HTTP {code} {}", msg.chars().take(200).collect::<String>()))
 }
 
-/// Готовий запис одним запитом (до 20 хвилин). Блокує — кликати не з потоку інтерфейсу.
-pub fn dictate(wav: &[u8], key: &str, timeout_s: f64) -> Result<String, String> {
+/// Готовий запис одним запитом (до 20 хвилин). `language` — "ru" чи "en". Блокує — кликати не з потоку інтерфейсу.
+pub fn dictate(wav: &[u8], key: &str, language: &str, timeout_s: f64) -> Result<String, String> {
     let b = boundary();
-    let mut body = multipart_head(&b, "audio/wav");
+    let mut body = multipart_head(&b, "audio/wav", language);
     body.extend_from_slice(wav);
     body.extend_from_slice(&multipart_tail(&b));
     answer(
@@ -143,12 +152,12 @@ impl LiveDictation {
     /// Ліміт сервера для звуку, що надходить під час запису, — 120 с; беремо із запасом.
     pub const MAX_SECONDS: f64 = 115.0;
 
-    /// Відкриває запит одразу; звук, що прийде, піде в тіло.
-    pub fn start(key: &str) -> LiveDictation {
+    /// Відкриває запит одразу; звук, що прийде, піде в тіло. `language` — "ru" чи "en".
+    pub fn start(key: &str, language: &str) -> LiveDictation {
         let (tx, rx) = channel::<Piece>();
         let shared = Arc::new((Mutex::new(Shared::default()), Condvar::new()));
         let b = boundary();
-        let head = multipart_head(&b, "audio/pcm");
+        let head = multipart_head(&b, "audio/pcm", language);
         let body = ChannelBody { rx, buf: head, pos: 0, tail: multipart_tail(&b), done: false };
         let key_owned = key.to_string();
         let sh = shared.clone();
@@ -231,4 +240,18 @@ fn give(shared: &Arc<(Mutex<Shared>, Condvar)>, a: Result<String, String>) {
         }
     }
     cv.notify_all();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_language() {
+        let head = String::from_utf8(multipart_head("b", "audio/wav", "en")).unwrap();
+        assert!(head.contains(r#""language_codes": ["en"]"#));
+        let head = String::from_utf8(multipart_head("b", "audio/pcm", "ru")).unwrap();
+        assert!(head.contains(r#""language_codes": ["ru"]"#));
+        assert!(dictation_language("en") && dictation_language("ru") && !dictation_language("uk"));
+    }
 }

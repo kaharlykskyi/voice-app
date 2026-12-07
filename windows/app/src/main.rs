@@ -7,8 +7,10 @@ use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use voice::controller::{Controller, Notifier, ShellCmd, UserEvent};
 use voice::gui::GuiWindow;
+use voice::i18n::t;
 use voice::model::Phase;
 use voice::ui::panel::{self, Page};
+use voice::ui::settings::Section;
 use voice::{platform, theme, windows_ui};
 use voice_core::time::mono_now;
 use voice_core::vlog;
@@ -19,12 +21,42 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{WindowId, WindowLevel};
 
-struct MenuIds {
-    settings: tray_icon::menu::MenuId,
-    history: tray_icon::menu::MenuId,
-    paste: tray_icon::menu::MenuId,
-    copy: tray_icon::menu::MenuId,
-    quit: tray_icon::menu::MenuId,
+/// Пункти меню трею (тексти міняються разом із мовою інтерфейсу).
+struct MenuItems {
+    settings: MenuItem,
+    history: MenuItem,
+    paste: MenuItem,
+    copy: MenuItem,
+    quit: MenuItem,
+}
+
+impl MenuItems {
+    fn texts() -> [String; 5] {
+        [
+            t("Налаштування…").to_string(),
+            format!("{}\tCtrl+Alt+H", t("Історія диктовок…")),
+            format!("{}\tCtrl+Alt+V", t("Вставити останнє")),
+            format!("{}\tCtrl+Alt+C", t("Скопіювати останнє")),
+            t("Вийти з Voice").to_string(),
+        ]
+    }
+
+    fn retitle(&self) {
+        let [a, b, c, d, e] = Self::texts();
+        self.settings.set_text(a);
+        self.history.set_text(b);
+        self.paste.set_text(c);
+        self.copy.set_text(d);
+        self.quit.set_text(e);
+    }
+}
+
+fn history_title() -> String {
+    format!("{} · Voice", t("Історія"))
+}
+
+fn settings_title() -> String {
+    format!("{} · Voice", t("Налаштування"))
 }
 
 struct Shell {
@@ -34,12 +66,13 @@ struct Shell {
     panel_h: f32,
     panel_shown_at: f64,
     history: Option<GuiWindow>,
-    sounds: Option<GuiWindow>,
+    settings: Option<GuiWindow>,
+    onboarding: Option<GuiWindow>,
     win_ui: windows_ui::WindowsUi,
     tray: Option<TrayIcon>,
     tray_phase: Option<Phase>,
     tray_rect: Option<(f64, f64, f64, f64)>,
-    menu: Option<MenuIds>,
+    menu: Option<MenuItems>,
     started: bool,
 }
 
@@ -53,13 +86,14 @@ impl Shell {
 
     fn make_tray(&mut self) {
         let menu = Menu::new();
-        let settings = MenuItem::new("Налаштування…", true, None);
-        let history = MenuItem::new("Історія диктовок…\tCtrl+Alt+H", true, None);
-        let paste = MenuItem::new("Вставити останнє\tCtrl+Alt+V", true, None);
-        let copy = MenuItem::new("Скопіювати останнє\tCtrl+Alt+C", true, None);
-        let quit = MenuItem::new("Вийти з Voice", true, None);
+        let [a, b, c, d, e] = MenuItems::texts();
+        let settings = MenuItem::new(a, true, None);
+        let history = MenuItem::new(b, true, None);
+        let paste = MenuItem::new(c, true, None);
+        let copy = MenuItem::new(d, true, None);
+        let quit = MenuItem::new(e, true, None);
         let _ = menu.append_items(&[&settings, &history, &paste, &copy, &PredefinedMenuItem::separator(), &quit]);
-        self.menu = Some(MenuIds { settings: settings.id().clone(), history: history.id().clone(), paste: paste.id().clone(), copy: copy.id().clone(), quit: quit.id().clone() });
+        self.menu = Some(MenuItems { settings, history, paste, copy, quit });
         let n = self.notifier.clone();
         TrayIconEvent::set_event_handler(Some(move |e| n.send(UserEvent::Tray(e))));
         let n = self.notifier.clone();
@@ -67,7 +101,7 @@ impl Shell {
         let icon = voice::trayicon::icon(Phase::Idle);
         match TrayIconBuilder::new()
             .with_icon(icon)
-            .with_tooltip("Voice — диктовка")
+            .with_tooltip("Voice")
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
             .build()
@@ -91,7 +125,10 @@ impl Shell {
     fn tray_event(&mut self, el: &ActiveEventLoop, e: TrayIconEvent) {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = e {
             self.tray_rect = Some((rect.position.x, rect.position.y, rect.size.width as f64, rect.size.height as f64));
-            if self.ctl.panel_open {
+            if self.ctl.onboarding_open {
+                // поки ключа немає — лише вікно першого запуску
+                self.open_onboarding(el);
+            } else if self.ctl.panel_open {
                 self.close_panel();
             } else if mono_now() - self.ctl.panel_closed_at > 0.25 {
                 self.open_panel(el, None);
@@ -102,22 +139,20 @@ impl Shell {
     fn menu_event(&mut self, el: &ActiveEventLoop, e: MenuEvent) {
         let Some(m) = &self.menu else { return };
         let id = e.id;
-        if id == m.settings {
-            if self.ctl.panel_open {
-                self.ctl.panel.page = Page::Settings;
-                if let Some(p) = &mut self.panel {
-                    p.request_repaint();
-                }
+        if id == *m.settings.id() {
+            if self.ctl.onboarding_open {
+                self.open_onboarding(el);
             } else {
-                self.open_panel(el, Some(Page::Settings));
+                self.close_panel();
+                self.open_settings(el, None);
             }
-        } else if id == m.history {
+        } else if id == *m.history.id() {
             self.ctl.handle(UserEvent::Key(platform::KeyAction::History));
-        } else if id == m.paste {
+        } else if id == *m.paste.id() {
             self.ctl.handle(UserEvent::Key(platform::KeyAction::PasteLast));
-        } else if id == m.copy {
+        } else if id == *m.copy.id() {
             self.ctl.handle(UserEvent::Key(platform::KeyAction::CopyLast));
-        } else if id == m.quit {
+        } else if id == *m.quit.id() {
             self.quit(el);
         }
     }
@@ -174,11 +209,7 @@ impl Shell {
 
     fn open_panel(&mut self, el: &ActiveEventLoop, page: Option<Page>) {
         self.ensure_panel(el);
-        self.ctl.panel.login = platform::launch_at_login();
-        self.ctl.panel.vocabulary_size = voice_core::logic::vocabulary_terms(&voice_core::logic::dictionary_text()).len();
         self.ctl.panel.page = page.unwrap_or(Page::Main);
-        self.ctl.panel.confirm = None;
-        self.ctl.update_audio_usage();
         self.ctl.refresh();
         self.place_panel();
         if let Some(p) = &mut self.panel {
@@ -226,12 +257,12 @@ impl Shell {
         }
     }
 
-    // MARK: - Вікна «Історія» і «Звуки»
+    // MARK: - Вікна «Історія», «Налаштування», перший запуск
 
     fn open_history(&mut self, el: &ActiveEventLoop) {
         if self.history.is_none() {
             let attrs = winit::window::Window::default_attributes()
-                .with_title("Voice — історія")
+                .with_title(history_title())
                 .with_inner_size(LogicalSize::new(voice::ui::history::WINDOW_SIZE.x as f64, voice::ui::history::WINDOW_SIZE.y as f64))
                 .with_min_inner_size(LogicalSize::new(voice::ui::history::MIN_SIZE.x as f64, voice::ui::history::MIN_SIZE.y as f64))
                 .with_theme(Some(winit::window::Theme::Dark))
@@ -246,21 +277,83 @@ impl Shell {
         }
     }
 
-    fn open_sounds(&mut self, el: &ActiveEventLoop) {
-        if self.sounds.is_none() {
+    fn open_settings(&mut self, el: &ActiveEventLoop, section: Option<Section>) {
+        let fresh = self.settings.is_none();
+        if fresh {
+            let size = voice::ui::settings::WINDOW_SIZE;
+            let min = voice::ui::settings::MIN_SIZE;
             let attrs = winit::window::Window::default_attributes()
-                .with_title("Voice — звуки")
-                .with_inner_size(LogicalSize::new(voice::ui::sounds::WINDOW_SIZE.x as f64, voice::ui::sounds::WINDOW_SIZE.y as f64))
-                .with_min_inner_size(LogicalSize::new(voice::ui::sounds::MIN_SIZE.x as f64, voice::ui::sounds::MIN_SIZE.y as f64))
+                .with_title(settings_title())
+                .with_inner_size(LogicalSize::new(size.x as f64, size.y as f64))
+                .with_min_inner_size(LogicalSize::new(min.x as f64, min.y as f64))
+                .with_visible(false)
                 .with_theme(Some(winit::window::Theme::Dark))
                 .with_window_icon(voice::trayicon::window_icon());
-            self.sounds = GuiWindow::new(el, attrs, setup_ctx);
+            self.settings = GuiWindow::new(el, attrs, setup_ctx);
         }
-        self.win_ui.sounds_opened(&self.ctl);
-        if let Some(w) = &mut self.sounds {
+        self.ctl.prepare_settings(section);
+        self.ctl.settings_open = true;
+        if let Some(w) = &mut self.settings {
+            if fresh {
+                center(el, &w.window);
+            }
             w.window.set_visible(true);
             w.window.set_minimized(false);
             w.window.focus_window();
+            w.request_repaint();
+        }
+    }
+
+    fn close_settings(&mut self) {
+        if let Some(w) = &self.settings {
+            w.window.set_visible(false);
+        }
+        self.ctl.settings_open = false;
+        self.ctl.prefs.reset_transient();
+    }
+
+    fn open_onboarding(&mut self, el: &ActiveEventLoop) {
+        let fresh = self.onboarding.is_none();
+        if fresh {
+            let size = voice::ui::onboarding::WINDOW_SIZE;
+            let attrs = winit::window::Window::default_attributes()
+                .with_title("Voice")
+                .with_inner_size(LogicalSize::new(size.x as f64, size.y as f64))
+                .with_resizable(false)
+                .with_visible(false)
+                .with_theme(Some(winit::window::Theme::Dark))
+                .with_window_icon(voice::trayicon::window_icon());
+            self.onboarding = GuiWindow::new(el, attrs, setup_ctx);
+        }
+        if let Some(w) = &mut self.onboarding {
+            if fresh {
+                center(el, &w.window);
+            }
+            w.window.set_visible(true);
+            w.window.set_minimized(false);
+            w.window.focus_window();
+            w.request_repaint();
+        }
+    }
+
+    fn close_onboarding(&mut self) {
+        if let Some(w) = self.onboarding.take() {
+            w.window.set_visible(false);
+        }
+    }
+
+    /// Мова інтерфейсу змінилась: меню трею, заголовки вікон, усе перемалювати.
+    fn retitle(&mut self) {
+        if let Some(m) = &self.menu {
+            m.retitle();
+        }
+        if let Some(w) = &self.history {
+            w.window.set_title(&history_title());
+        }
+        if let Some(w) = &self.settings {
+            w.window.set_title(&settings_title());
+        }
+        for w in [&mut self.panel, &mut self.history, &mut self.settings, &mut self.onboarding].into_iter().flatten() {
             w.request_repaint();
         }
     }
@@ -270,12 +363,6 @@ impl Shell {
             w.window.set_visible(false);
         }
         self.win_ui.history_closed(&mut self.ctl);
-    }
-
-    fn close_sounds(&mut self) {
-        if let Some(w) = &self.sounds {
-            w.window.set_visible(false);
-        }
     }
 
     // MARK: - Команди програми
@@ -306,8 +393,11 @@ impl Shell {
                     self.open_history(el);
                 }
                 ShellCmd::CloseHistory => self.close_history(),
-                ShellCmd::OpenSounds => self.open_sounds(el),
-                ShellCmd::CloseSounds => self.close_sounds(),
+                ShellCmd::OpenSettings(section) => self.open_settings(el, section),
+                ShellCmd::CloseSettings => self.close_settings(),
+                ShellCmd::OpenOnboarding => self.open_onboarding(el),
+                ShellCmd::CloseOnboarding => self.close_onboarding(),
+                ShellCmd::LanguageChanged => self.retitle(),
                 ShellCmd::TrayIcon(p) => self.set_tray_phase(p),
                 ShellCmd::Quit => self.quit(el),
             }
@@ -315,6 +405,16 @@ impl Shell {
         if let Some(p) = &mut self.panel {
             if self.ctl.panel_open {
                 p.request_repaint();
+            }
+        }
+        if self.ctl.settings_open {
+            if let Some(w) = &mut self.settings {
+                w.request_repaint();
+            }
+        }
+        if self.ctl.onboarding_open {
+            if let Some(w) = &mut self.onboarding {
+                w.request_repaint();
             }
         }
     }
@@ -418,28 +518,52 @@ impl ApplicationHandler<UserEvent> for Shell {
             }
             return;
         }
-        if is(&self.sounds) {
+        if is(&self.settings) {
             match &event {
                 WindowEvent::RedrawRequested => {
-                    if let Some(w) = self.sounds.as_mut() {
-                        self.win_ui.paint_sounds(w, &mut self.ctl);
+                    if let Some(w) = self.settings.as_mut() {
+                        self.win_ui.paint_settings(w, &mut self.ctl);
                     }
                     self.after_window_actions(el);
                     return;
                 }
                 WindowEvent::CloseRequested => {
-                    self.close_sounds();
+                    self.close_settings();
                     return;
                 }
                 WindowEvent::KeyboardInput { event: k, .. }
                     if k.state == ElementState::Pressed && k.logical_key == Key::Named(NamedKey::Escape) =>
                 {
-                    self.close_sounds();
+                    self.close_settings();
                     return;
                 }
                 _ => {}
             }
-            if let Some(w) = &mut self.sounds {
+            if let Some(w) = &mut self.settings {
+                if w.on_event(&event) {
+                    w.request_repaint();
+                }
+            }
+            return;
+        }
+        if is(&self.onboarding) {
+            match &event {
+                WindowEvent::RedrawRequested => {
+                    if let Some(w) = self.onboarding.as_mut() {
+                        self.win_ui.paint_onboarding(w, &mut self.ctl);
+                    }
+                    self.after_window_actions(el);
+                    return;
+                }
+                // без ключа Voice нічого не вміє: закрити вікно — вийти
+                WindowEvent::CloseRequested => {
+                    vlog!("вікно першого запуску закрито — виходжу");
+                    self.quit(el);
+                    return;
+                }
+                _ => {}
+            }
+            if let Some(w) = &mut self.onboarding {
                 if w.on_event(&event) {
                     w.request_repaint();
                 }
@@ -461,7 +585,7 @@ impl ApplicationHandler<UserEvent> for Shell {
         if bar_running {
             consider(Some(now + Duration::from_millis(16)));
         }
-        for w in [&self.panel, &self.history, &self.sounds].into_iter().flatten() {
+        for w in [&self.panel, &self.history, &self.settings, &self.onboarding].into_iter().flatten() {
             if w.window.is_visible() != Some(false) {
                 if w.due(now) {
                     w.window.request_redraw();
@@ -477,7 +601,7 @@ impl ApplicationHandler<UserEvent> for Shell {
 }
 
 impl Shell {
-    /// Дії з вікон «Історія»/«Звуки» → програма (і «‹ Назад» — у панель).
+    /// Дії з вікон → програма (і «‹ Назад» з історії — у панель).
     fn after_window_actions(&mut self, el: &ActiveEventLoop) {
         for a in self.win_ui.take_requests() {
             match a {
@@ -485,14 +609,19 @@ impl Shell {
                     self.close_history();
                     self.open_panel(el, None);
                 }
-                windows_ui::Request::BackFromSounds => {
-                    self.close_sounds();
-                    self.open_panel(el, Some(Page::Settings));
-                }
             }
         }
         self.run_shell(el);
     }
+}
+
+/// Поставити вікно посередині основного екрана.
+fn center(el: &ActiveEventLoop, w: &winit::window::Window) {
+    let Some(m) = el.primary_monitor().or_else(|| w.current_monitor()) else { return };
+    let (mp, ms, ws) = (m.position(), m.size(), w.outer_size());
+    let x = mp.x + (ms.width as i32 - ws.width as i32) / 2;
+    let y = mp.y + (ms.height as i32 - ws.height as i32) / 2;
+    w.set_outer_position(PhysicalPosition::new(x.max(mp.x), y.max(mp.y)));
 }
 
 fn main() {
@@ -518,7 +647,8 @@ fn main() {
         panel_h: 470.0,
         panel_shown_at: -10.0,
         history: None,
-        sounds: None,
+        settings: None,
+        onboarding: None,
         win_ui: windows_ui::WindowsUi::default(),
         tray: None,
         tray_phase: None,

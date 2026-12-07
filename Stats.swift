@@ -46,19 +46,11 @@ struct UsageStats {
     var hoursLeft: Int { Int(left / Engine.dictation.pricePerHour) }
 }
 
-private let checkFormat: DateFormatter = {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "uk_UA")
-    f.dateFormat = "d MMM, HH:mm"
-    return f
-}()
+/// «7 груд., 14:05» / «Dec 7, 14:05».
+private func checkDate(_ d: Date) -> String { DateText.format(d, uk: "d MMM, HH:mm", en: "MMM d, HH:mm") }
 
-private let dayFormat: DateFormatter = {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "uk_UA")
-    f.dateFormat = "d MMM"
-    return f
-}()
+/// «24 лист.» / «Nov 24».
+private func dayLabel(_ d: Date) -> String { DateText.format(d, uk: "d MMM", en: "MMM d") }
 
 // MARK: - Рядок на головній сторінці панелі
 
@@ -71,10 +63,11 @@ struct StatsRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Статистика і баланс")
+                    Text(T("Статистика і баланс"))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(Palette.paper.color.opacity(hover ? 1 : 0.9))
-                    Text("≈\u{00A0}\(usd(stats.left)) з \(usd(freeCreditUsd)) · \(spokenTime(stats.audio)) записано")
+                    Text(T("≈ {0} з {1} · {2} записано", money(stats.left), money(freeCreditUsd), spoken(stats.audio))
+                            .replacingOccurrences(of: "≈ ", with: "≈\u{00A0}"))
                         .font(.system(size: 11.5).monospacedDigit())
                         .foregroundColor(Palette.ash.color)
                         .lineLimit(1)
@@ -109,8 +102,8 @@ struct StatsPage: View {
             chart
             limits
             HStack(spacing: 8) {
-                GhostButton(title: "Кабінет AssemblyAI", icon: "arrow.up.right", height: 30, action: openDashboard)
-                GhostButton(title: "Ввести залишок", icon: "pencil", height: 30, action: checkCredit)
+                GhostButton(title: T("Кабінет AssemblyAI"), icon: "arrow.up.right", height: 30, action: openDashboard)
+                GhostButton(title: T("Ввести залишок"), icon: "pencil", height: 30, action: checkCredit)
             }
         }
         .padding(.horizontal, 16)
@@ -122,31 +115,31 @@ struct StatsPage: View {
     private var balance: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("ЗАЛИШОК КРЕДИТІВ")
+                Text(T("ЗАЛИШОК КРЕДИТІВ"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .tracking(0.9)
                     .foregroundColor(Palette.ash.color)
                 Spacer()
-                Text(stats.checkedAt.map { "звірено \(checkFormat.string(from: $0))" } ?? "рахує Voice")
+                Text(stats.checkedAt.map { T("звірено {0}", checkDate($0)) } ?? T("рахує Voice"))
                     .font(.system(size: 10.5))
                     .foregroundColor(Palette.dim.color)
             }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(usd(stats.left))
+                Text(money(stats.left))
                     .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(LinearGradient(colors: [Palette.filament.color, Palette.amber.color],
                                                     startPoint: .top, endPoint: .bottom))
                     .shadow(color: Palette.amber.color.opacity(0.35), radius: 10)
-                Text("з \(usd(freeCreditUsd))")
+                Text(T("з {0}", money(freeCreditUsd)))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(Palette.ash.color)
             }
             .padding(.top, 3)
             CreditGauge(share: stats.leftShare).frame(height: 6).padding(.top, 8)
             HStack {
-                Text("Витрачено \(usd(stats.spent))")
+                Text(T("Витрачено {0}", money(stats.spent)))
                 Spacer(minLength: 8)
-                Text("вистачить на ~\(groupDigits(stats.hoursLeft))\u{00A0}год диктовки")
+                Text(glue(T("вистачить на ~{0} год диктовки", digits(stats.hoursLeft)), digits(stats.hoursLeft)))
             }
             .font(.system(size: 11.5).monospacedDigit())
             .foregroundColor(Palette.ash.color)
@@ -162,14 +155,14 @@ struct StatsPage: View {
     private var tiles: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                StatTile(icon: "waveform", value: spokenTime(stats.audio), label: "записано")
-                StatTile(icon: "text.bubble", value: groupDigits(stats.takes),
-                         label: uaPlural(stats.takes, "диктовка", "диктовки", "диктовок"))
+                StatTile(icon: "waveform", value: spoken(stats.audio), label: T("записано"))
+                StatTile(icon: "text.bubble", value: digits(stats.takes),
+                         label: P(stats.takes, "диктовка", "диктовки", "диктовок"))
             }
             HStack(spacing: 8) {
-                StatTile(icon: "character.cursor.ibeam", value: groupDigits(stats.words),
-                         label: uaPlural(stats.words, "слово", "слова", "слів"))
-                StatTile(icon: "speedometer", value: stats.pace.map { String($0) } ?? "—", label: "слів за хвилину")
+                StatTile(icon: "character.cursor.ibeam", value: digits(stats.words),
+                         label: P(stats.words, "слово", "слова", "слів"))
+                StatTile(icon: "speedometer", value: stats.pace.map { String($0) } ?? "-", label: T("слів за хвилину"))
             }
         }
     }
@@ -181,11 +174,11 @@ struct StatsPage: View {
         let h: CGFloat = 52
         return VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Два тижні")
+                Text(T("Два тижні"))
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(Palette.paper.color.opacity(0.9))
                 Spacer()
-                Text("сьогодні \(spokenTime(days.last ?? 0))")
+                Text(T("сьогодні {0}", spoken(days.last ?? 0)))
                     .font(.system(size: 11.5).monospacedDigit())
                     .foregroundColor(Palette.ash.color)
             }
@@ -202,14 +195,14 @@ struct StatsPage: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: v > 0 ? max(4, h * CGFloat(v / peak)) : 3)
                         .shadow(color: today && v > 0 ? Palette.amber.color.opacity(0.55) : .clear, radius: 5)
-                        .help("\(dayFormat.string(from: dayDate(i))): \(spokenTime(v))")
+                        .help("\(dayLabel(dayDate(i))): \(spoken(v))")
                 }
             }
             .frame(height: h, alignment: .bottom)
             HStack {
-                Text(dayFormat.string(from: dayDate(0)))
+                Text(dayLabel(dayDate(0)))
                 Spacer()
-                Text("сьогодні")
+                Text(T("сьогодні"))
             }
             .font(.system(size: 10.5))
             .foregroundColor(Palette.dim.color)
@@ -222,13 +215,13 @@ struct StatsPage: View {
 
     private var limits: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Ліміти")
+            Text(T("Ліміти"))
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(Palette.paper.color.opacity(0.9))
-            LimitRow(icon: "gift", text: "\(usd(freeCreditUsd)) дають один раз, вони не згорають")
-            LimitRow(icon: "bolt", text: "Російська: до 2 хвилин звук іде на сервер уже під час запису, довше — файлом після кінця запису")
-            LimitRow(icon: "timer", text: "До 10 хвилин на одну диктовку")
-            LimitRow(icon: "tag", text: "Dictation \(usd(Engine.dictation.pricePerHour)) за годину звуку, тиша теж рахується")
+            LimitRow(icon: "gift", text: T("{0} дають один раз, вони не згорають.", money(freeCreditUsd)))
+            LimitRow(icon: "bolt", text: T("Записи довші за 2 хв розпізнаються після кінця."))
+            LimitRow(icon: "timer", text: T("До 10 хв на одну диктовку."))
+            LimitRow(icon: "tag", text: T("Dictation: {0} за годину звуку.", money(Engine.dictation.pricePerHour)))
         }
     }
 }

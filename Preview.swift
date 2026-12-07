@@ -1,5 +1,7 @@
 // Перевірка вигляду без мікрофона й без рук:
-//   Voice --png <тека>   — смужка в усіх станах (на світлому й темному тлі) і вікно історії → PNG;
+//   Voice --png <тека>   — смужка в усіх станах (на світлому й темному тлі), панель, вікна історії, налаштувань
+//                          (кожен розділ) і першого ключа → PNG; українською — у самій теці, англійською
+//                          й російською — у підтеках en/ і ru/. Дані лише читаються (історія, записи).
 //   Voice --demo <тека>  — те саме наживо: смужка проходить усі стани внизу екрана, вікно історії
 //                          з'являється без перехоплення фокусу; кадри знімає screencapture.
 import AppKit
@@ -87,8 +89,25 @@ private func writePNG<V: View>(_ view: V, _ path: String) throws {
     try png.write(to: URL(fileURLWithPath: path))
 }
 
+/// Усі PNG усіма мовами інтерфейсу.
 @MainActor
 func renderPreviews(to dir: String) throws -> [String] {
+    let was = L10n.shared.lang
+    defer { L10n.shared.use(was.rawValue) }
+    // справжні диктовки — лише прочитати: нічого не пишеться, записи не чіпаються
+    let real = HistoryStore()
+    real.readOnly = true
+    real.load()
+    var out: [String] = []
+    for lang in UILang.allCases {
+        L10n.shared.use(lang.rawValue)
+        out += try renderPreviewSet(to: lang == .uk ? dir : (dir as NSString).appendingPathComponent(lang.rawValue), real: real)
+    }
+    return out
+}
+
+@MainActor
+private func renderPreviewSet(to dir: String, real: HistoryStore) throws -> [String] {
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     var out: [String] = []
 
@@ -127,32 +146,37 @@ func renderPreviews(to dir: String) throws -> [String] {
     }
     try bar("3_done") { m in
         m.set(.transcribing, at: 0, appearing: true)
-        m.set(.done(wordsText(23)), at: 1, appearing: false)
+        m.set(.done(wordsLabel(23)), at: 1, appearing: false)
         return 1.6
     }
     try bar("4_error") { m in
-        m.set(.message(icon: "exclamationmark.triangle.fill", tint: .warning, title: "Немає зв'язку", detail: "запис збережено"),
+        m.set(.message(icon: "exclamationmark.triangle.fill", tint: .warning, title: T("Немає зв'язку"), detail: T("запис збережено")),
               at: 0, appearing: true)
         return 0.8
     }
     try bar("5_cancel") { m in
-        m.set(.message(icon: "xmark", tint: .neutral, title: "Скасовано", detail: "запис в історії"), at: 0, appearing: true)
+        m.set(.message(icon: "xmark", tint: .neutral, title: T("Скасовано"), detail: T("запис в історії")), at: 0, appearing: true)
         return 0.8
     }
     try bar("6_clipboard") { m in
-        m.set(.message(icon: "doc.on.clipboard", tint: .accent, title: "Текст у буфері", detail: "встав ⌘V"), at: 0, appearing: true)
+        m.set(.message(icon: "doc.on.clipboard", tint: .accent, title: T("Текст у буфері"), detail: T("встав ⌘V")), at: 0, appearing: true)
         return 0.8
     }
     try bar("7_hiding") { m in
-        m.set(.done(wordsText(5)), at: 0, appearing: true)
+        m.set(.done(wordsLabel(5)), at: 0, appearing: true)
         m.startHide(at: 1)
         return 1.1
     }
+    try bar("8_firstkey") { m in
+        m.set(.message(icon: "key.fill", tint: .warning, title: T("Спершу встав ключ AssemblyAI"), detail: nil), at: 0, appearing: true)
+        return 0.8
+    }
+    try bar("9_keyworks") { m in
+        m.set(.message(icon: "checkmark", tint: .success, title: T("Ключ працює"), detail: T("можна диктувати")), at: 0, appearing: true)
+        return 0.8
+    }
 
     // Вікно історії: справжні диктовки + кілька станів, щоб побачити всі види карток.
-    let real = HistoryStore()
-    real.readOnly = true
-    real.load()
     var list = Array(real.entries.filter { $0.status != .discarded }.prefix(5))
     let now = Date()
     let someAudio = list.first(where: { $0.hasAudio })?.audioFile
@@ -187,17 +211,65 @@ func renderPreviews(to dir: String) throws -> [String] {
         try writePNG(v, p)
         out.append(p)
     }
-    try history("history.png", select: shown.entries.first(where: { $0.hasText })?.id, toast: "Скопійовано")
+    try history("history.png", select: shown.entries.first(where: { $0.hasText })?.id, toast: T("Скопійовано"))
     try history("history_failed.png", select: "demo-failed")
 
-    // Вікно «Звуки»: обрано «Теплі», у «Кришталевих» світиться пад «Старт» (без справжнього звуку)
+    // Вікно налаштувань: кожен розділ. У «Звуках» обрано «Тихі клацання», у «Кришталевих» світиться пад «Старт»
+    // (без справжнього звуку). Записи — вигадані числа, справжня тека не чіпається.
     let lab = SoundLab(selected: .ticks, volume: 0.15)
     lab.audition = { _, _ in 1 }
     lab.play(.glass, .start)
-    let sv = SoundsView(lab: lab, snapshot: true).frame(width: 860, height: 760)
-    let sp = (dir as NSString).appendingPathComponent("sounds.png")
-    try writePNG(sv, sp)
-    out.append(sp)
+    func settingsPNG(_ name: String, _ section: SettingsSection, _ setup: (SettingsModel) -> Void = { _ in }) throws {
+        let m = SettingsModel()
+        m.section = section
+        m.keyTail = "9f3c1a"
+        m.vocabularySize = 24
+        m.audioBytes = 161_480_704
+        m.audioFiles = 312
+        m.audioLimitMb = 300
+        m.login = .enabled
+        m.uiLanguage = L10n.shared.lang.rawValue
+        setup(m)
+        let v = SettingsView(model: m, lab: lab, actions: SettingsActions(), snapshot: true).frame(width: 780, height: 560)
+        let p = (dir as NSString).appendingPathComponent(name)
+        try writePNG(v, p)
+        out.append(p)
+    }
+    try settingsPNG("settings_1_dictation.png", .dictation) { $0.keyCheck = .works }
+    try settingsPNG("settings_1_dictation_nokey.png", .dictation) { m in
+        m.keyTail = nil
+        m.keyInput = String(repeating: "a", count: 32)
+        m.keyCheck = .rejected
+        m.language = "en"
+        m.trigger = .rightShift
+        m.vocabularySize = 0
+    }
+    try settingsPNG("settings_1_dictation_offline.png", .dictation) { $0.keyCheck = .unknown; $0.language = "ru" }
+    try settingsPNG("settings_2_look.png", .look)
+    try settingsPNG("settings_3_sounds.png", .sounds)
+    try settingsPNG("settings_4_records.png", .records)
+    try settingsPNG("settings_4_records_unlimited.png", .records) { $0.audioLimitMb = 0; $0.audioBytes = 1_395_864_371; $0.audioFiles = 2_140 }
+    try settingsPNG("settings_5_system.png", .system) { $0.login = .requiresApproval }
+
+    // Вікно першого ключа: порожнє, перевіряє, ключ не підійшов.
+    func onboardingPNG(_ name: String, _ setup: (OnboardingModel) -> Void = { _ in }) throws {
+        let m = OnboardingModel()
+        setup(m)
+        let v = OnboardingView(model: m, actions: OnboardingActions(), snapshot: true)
+        let p = (dir as NSString).appendingPathComponent(name)
+        try writePNG(v, p)
+        out.append(p)
+    }
+    try onboardingPNG("onboarding.png")
+    try onboardingPNG("onboarding_checking.png") { $0.key = String(repeating: "a", count: 32); $0.checking = true }
+    try onboardingPNG("onboarding_rejected.png") { m in
+        m.key = String(repeating: "a", count: 32)
+        m.error = OnboardingModel.rejectedText
+    }
+    try onboardingPNG("onboarding_offline.png") { m in
+        m.key = String(repeating: "a", count: 32)
+        m.error = OnboardingModel.offlineText
+    }
 
     let empty = HistoryStore()
     empty.preview([])
@@ -213,7 +285,6 @@ func renderPreviews(to dir: String) throws -> [String] {
     takes.preview(Array(real.entries.prefix(40)))
     func menu(_ name: String, _ store: HistoryStore, _ setup: (MenuModel) -> Void = { _ in }) throws {
         let m = MenuModel()
-        m.soundTitle = SoundSet.ticks.title
         m.keyTail = "9f3c1a"
         setup(m)
         let v = MenuView(model: m, store: store, ui: HistoryUI(), actions: MenuActions(), snapshot: true)
@@ -225,13 +296,12 @@ func renderPreviews(to dir: String) throws -> [String] {
         out.append(p)
     }
     try menu("menu.png", takes)
-    try menu("menu_settings.png", takes) { $0.page = .settings; $0.vocabularySize = 24; $0.login = .enabled; $0.audioBytes = 124_000_000; $0.audioFiles = 312 }
     try menu("menu_stats.png", takes) { $0.page = .stats; $0.credit = Settings.load().credit }
     try menu("menu_recording.png", takes) { $0.phase = .recording }
     try menu("menu_failed.png", shown)
     try menu("menu_empty.png", empty) { $0.axTrusted = false }
     try menu("menu_nokey.png", empty) { $0.keyTail = nil }
-    try menu("menu_settings_nokey.png", empty) { $0.page = .settings; $0.keyTail = nil }
+    try menu("menu_nomic.png", empty) { $0.micOK = false }
     return out
 }
 
@@ -283,10 +353,10 @@ final class DemoRunner {
     private let store = HistoryStore()
     private let ui = HistoryUI()
     private let window: HistoryWindowController
-    private let soundsWindow = SoundsWindowController(lab: SoundLab(selected: .warm, volume: 0.8))
+    private let settingsWindow = SettingsWindowController(model: SettingsModel(), lab: SoundLab(selected: .warm, volume: 0.8),
+                                                          actions: SettingsActions())
     private lazy var menuPanel: MenuPanelController = {
         let m = MenuModel()
-        m.soundTitle = SoundSet.ticks.title
         return MenuPanelController(model: m, store: store, ui: ui, actions: MenuActions())
     }()
     private var feeder: Timer?
@@ -306,13 +376,13 @@ final class DemoRunner {
             (2.6, { self.snapBar("live_1_spectrum") }),
             (2.9, { self.stopFeeding(); self.bar.hide(); self.window.show(activate: false) }),
             (4.4, { self.snapWindow("live_2_history") }),
-            (5.0, { self.window.close(); self.soundsWindow.show(activate: false) }),
-            (6.4, { if let n = self.soundsWindow.windowNumber { self.capture(["-x", "-o", "-l\(n)", self.dir + "/live_3_sounds.png"]) } }),
-            (7.0, { self.soundsWindow.close(); self.menuPanel.open(makeKey: false) }),
+            (5.0, { self.window.close(); self.settingsWindow.show(.sounds, activate: false) }),
+            (6.4, { if let n = self.settingsWindow.windowNumber { self.capture(["-x", "-o", "-l\(n)", self.dir + "/live_3_settings.png"]) } }),
+            (7.0, { self.settingsWindow.close(); self.menuPanel.open(makeKey: false) }),
             (7.12, { self.capture(["-x", "-l\(self.menuPanel.windowNumber)", self.dir + "/live_4_menu_burn.png"]) }),
             (8.2, { self.capture(["-x", "-l\(self.menuPanel.windowNumber)", self.dir + "/live_5_menu.png"]) }),
-            (8.5, { self.menuPanel.model.page = .settings }),
-            (9.1, { self.capture(["-x", "-l\(self.menuPanel.windowNumber)", self.dir + "/live_6_menu_settings.png"]) }),
+            (8.5, { self.menuPanel.model.page = .stats }),
+            (9.1, { self.capture(["-x", "-l\(self.menuPanel.windowNumber)", self.dir + "/live_6_menu_stats.png"]) }),
             (9.6, { self.menuPanel.close(animated: false); exit(0) }),
         ]
         for (t, f) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }

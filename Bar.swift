@@ -51,6 +51,7 @@ func easeOut(_ p: Double) -> Double { let q = 1 - clamp01(p); return 1 - q * q *
 
 enum BarStyle: String, CaseIterable {
     case spectrum, tape, wave
+    /// Українською — показується через T().
     var title: String {
         switch self {
         case .spectrum: return "Спектр"
@@ -274,9 +275,10 @@ final class BarModel: ObservableObject {
     static func width(for s: BarState, style: BarStyle) -> CGFloat {
         switch s {
         case .recording: return style.recordingWidth
-        case .transcribing: return 168
+        case .transcribing:
+            return max(168, 52 + textWidth(T("Розпізнаю") + "...", titleFont) + 22)
         case .done(let d):
-            let w = 44 + textWidth("Вставлено", titleFont) + (d.isEmpty ? 0 : 5 + textWidth("· " + d, detailFont)) + 18
+            let w = 44 + textWidth(T("Вставлено"), titleFont) + (d.isEmpty ? 0 : 5 + textWidth("· " + d, detailFont)) + 18
             return min(420, max(150, w))
         case .message(_, _, let title, let detail):
             let w = 42 + textWidth(title, titleFont) + (detail.map { 5 + textWidth("· " + $0, detailFont) } ?? 0) + 18
@@ -424,11 +426,11 @@ private struct BarPainter {
         case .transcribing:
             loader(&c, x0: r.minX + 19)
             let dots = String(repeating: ".", count: Int(t * 2.6) % 4)
-            c.draw(Text("Розпізнаю" + dots).font(.system(size: 13, weight: .semibold)).foregroundColor(Palette.paper.color),
+            c.draw(Text(T("Розпізнаю") + dots).font(.system(size: 13, weight: .semibold)).foregroundColor(Palette.paper.color),
                    at: CGPoint(x: r.minX + 52, y: 0), anchor: .leading)
         case .done(let detail):
             check(&c, CGPoint(x: r.minX + 25, y: 0))
-            titleDetail(&c, "Вставлено", detail.isEmpty ? nil : detail, x: r.minX + 44)
+            titleDetail(&c, T("Вставлено"), detail.isEmpty ? nil : detail, x: r.minX + 44)
         case .message(let icon, let tint, let title, let detail):
             c.draw(Text(Image(systemName: icon)).font(.system(size: 13, weight: .bold)).foregroundColor(tintColor(tint)),
                    at: CGPoint(x: r.minX + 24, y: 0), anchor: .center)

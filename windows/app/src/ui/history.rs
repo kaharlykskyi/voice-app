@@ -8,8 +8,8 @@
 //! Тут же — спільні для вікон «Історія» і «Звуки» дрібниці: тло із зерном, жирний книжковий шрифт заголовків,
 //! колір розжарення, градієнтні круг і обведення.
 use super::widgets::*;
+use crate::i18n::{self, plural, t, tf};
 use crate::theme::{op, Palette};
-use chrono::Datelike;
 use egui::{
     pos2, vec2, Align, Align2, Color32, CornerRadius, FontFamily, FontId, Galley, Id, Layout, Pos2, Rect, Sense, Shape,
     Stroke, StrokeKind, Ui, UiBuilder, Vec2,
@@ -18,8 +18,8 @@ use egui_phosphor::{fill as phf, regular as ph};
 use std::collections::{HashMap, HashSet};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use voice_core::history::{Entry, EntryStatus, HistoryStore};
-use voice_core::text::{clock, ua1, ua_plural, words_text};
-use voice_core::time::{mono_now, Stamp};
+use voice_core::text::clock;
+use voice_core::time::mono_now;
 
 /// Ширина лівої панелі (стрічки часу).
 pub const SIDEBAR_WIDTH: f32 = 340.0;
@@ -152,45 +152,16 @@ pub fn search_id() -> Id {
     Id::unique("voice-history-search")
 }
 
-// MARK: - Дати українською (як Fmt у Swift)
-
-const WEEKDAYS: [&str; 7] = ["понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота", "неділя"];
-const MONTHS: [&str; 12] = [
-    "січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада",
-    "грудня",
-];
-
-fn short_day(d: &Stamp) -> String {
-    format!("{} {}", d.day(), MONTHS[d.month0() as usize])
-}
+// MARK: - Дати (мовою інтерфейсу — див. i18n)
 
 /// «Сьогодні», «Вчора», «Середа, 3 грудня».
-pub fn day_title(d: &Stamp) -> String {
-    let today = voice_core::time::now().date_naive();
-    let day = d.date_naive();
-    if day == today {
-        return "Сьогодні".into();
-    }
-    if today.pred_opt() == Some(day) {
-        return "Вчора".into();
-    }
-    let s = format!("{}, {}", WEEKDAYS[d.weekday().num_days_from_monday() as usize], short_day(d));
-    let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+pub fn day_title(d: &voice_core::time::Stamp) -> String {
+    i18n::day_title(d)
 }
 
 /// «Сьогодні о 14:57», «Вчора о 09:12», «10 листопада о 12:00».
-pub fn when(d: &Stamp) -> String {
-    let today = voice_core::time::now().date_naive();
-    let day = d.date_naive();
-    let s = if day == today {
-        "Сьогодні".to_string()
-    } else if today.pred_opt() == Some(day) {
-        "Вчора".to_string()
-    } else {
-        short_day(d)
-    };
-    format!("{s} о {}", d.format("%H:%M"))
+pub fn when(d: &voice_core::time::Stamp) -> String {
+    i18n::when(d)
 }
 
 // MARK: - Відбитки голосу
@@ -615,7 +586,7 @@ pub fn history_ui(
     sidebar(ui, side, store, st, waves, &list, selected.map(|e| e.id.as_str()), trigger_title, snapshot, out);
     let is_empty = store.entries.iter().all(|e| e.status == EntryStatus::Discarded);
     match selected {
-        Some(e) => detail_pane(ui, detail, e, st, waves, play, snapshot, out),
+        Some(e) => detail_pane(ui, detail, e, st, waves, play, trigger_title, snapshot, out),
         None => empty_studio(ui, detail, trigger_title, is_empty),
     }
     toast(ui, detail, st, snapshot);
@@ -632,15 +603,17 @@ fn summary(store: &HistoryStore, trigger_title: &str) -> String {
         .filter(|e| e.status != EntryStatus::Discarded && e.ts.date_naive() == today_date)
         .collect();
     if today.is_empty() {
-        return format!("Сьогодні ще нічого. Двічі натисни {trigger_title} і говори.");
+        return tf("Сьогодні ще нічого. Двічі натисни {0} і говори.", &[&t(trigger_title)]);
     }
     let n = today.len() as i64;
     let w: i64 = today.iter().map(|e| e.words() as i64).sum();
     let s: f64 = today.iter().map(|e| e.audio_s).sum();
     let nb = '\u{a0}'; // число не відривається від слова
-    let voice = if s < 60.0 { format!("{}{nb}с голосу", s as i64) } else { format!("{}{nb}хв голосу", (s / 60.0).round() as i64) };
-    let words = words_text(w).replace(" слов", &format!("{nb}слов")).replace(" слів", &format!("{nb}слів"));
-    format!("Сьогодні {n}{nb}{}, {words} і {voice}.", ua_plural(n, "диктовка", "диктовки", "диктовок"))
+    let voice = if s < 60.0 { tf("{0} с голосу", &[&(s as i64)]) } else { tf("{0} хв голосу", &[&((s / 60.0).round() as i64)]) }
+        .replacen(' ', "\u{a0}", 1);
+    let words = format!("{}{nb}{}", i18n::group(w), plural(w, "слово", "слова", "слів"));
+    let takes = format!("{}{nb}{}", i18n::group(n), plural(n, "диктовка", "диктовки", "диктовок"));
+    tf("Сьогодні {0}, {1} і {2}.", &[&takes, &words, &voice])
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -672,7 +645,7 @@ fn sidebar(
         out.push(HistoryAction::Back);
     }
     y += 26.0 + 6.0 + 4.0;
-    p.text(pos2(x0, y + lh(30.0) / 2.0), Align2::LEFT_CENTER, "Історія", font_title(ui, 30.0), Palette::PAPER);
+    p.text(pos2(x0, y + lh(30.0) / 2.0), Align2::LEFT_CENTER, t("Історія"), font_title(ui, 30.0), Palette::PAPER);
     y += lh(30.0) + 6.0;
     let g = wrapped(ui, &summary(store, trigger_title), font(12.5), Palette::ASH, rect.width() - 44.0, 4, 0.0);
     let slot = g.rows.len().max(1) as f32 * lh(12.5);
@@ -696,7 +669,7 @@ fn sidebar(
         op(Palette::PAPER, 0.06),
     );
     let mut ky = keys_top + 12.0 + 9.0;
-    for (k, label) in [("Ctrl+Alt+V", "вставити останнє будь-де"), ("Ctrl+Alt+C", "скопіювати останнє")] {
+    for (k, label) in [("Ctrl+Alt+V", t("вставити останнє")), ("Ctrl+Alt+C", t("скопіювати останнє"))] {
         key_hint(ui, pos2(x0, ky), k, label, 8.0);
         ky += 18.0 + 6.0;
     }
@@ -715,7 +688,7 @@ fn search_field(ui: &mut Ui, r: Rect, st: &mut HistoryState, snapshot: bool) {
     p.text(pos2(r.left() + 11.0, cy), Align2::LEFT_CENTER, ph::MAGNIFYING_GLASS, fi, Palette::ASH);
     let tx = r.left() + 11.0 + iw + 7.0;
     if snapshot {
-        p.text(pos2(tx, cy), Align2::LEFT_CENTER, "Знайти в диктовках", font(13.0), op(Palette::ASH, 0.8));
+        p.text(pos2(tx, cy), Align2::LEFT_CENTER, t("Знайти в диктовках"), font(13.0), op(Palette::ASH, 0.8));
         return;
     }
     let clear_w = if st.query.is_empty() { 0.0 } else { 16.0 + 7.0 };
@@ -729,7 +702,7 @@ fn search_field(ui: &mut Ui, r: Rect, st: &mut HistoryState, snapshot: bool) {
         .frame(egui::Frame::NONE)
         .font(fe)
         .text_color(Palette::PAPER)
-        .hint_text(egui::RichText::new("Знайти в диктовках").color(op(Palette::ASH, 0.8)))
+        .hint_text(egui::RichText::new(t("Знайти в диктовках")).color(op(Palette::ASH, 0.8)))
         .desired_width(er.width())
         .margin(vec2(0.0, 0.0));
     let resp = cu.add(edit);
@@ -742,7 +715,7 @@ fn search_field(ui: &mut Ui, r: Rect, st: &mut HistoryState, snapshot: bool) {
         let resp = ui.interact(cr, id.with("clear"), Sense::click());
         let h = hover_t(ui, &resp);
         ui.painter().text(cr.center(), Align2::CENTER_CENTER, phf::X_CIRCLE, font_icon_fill(14.0), op(Palette::ASH, 0.8 + 0.2 * h));
-        if resp.on_hover_text("Очистити пошук").clicked() {
+        if resp.on_hover_text(t("Очистити пошук")).clicked() {
             st.query.clear();
         }
     }
@@ -752,9 +725,9 @@ fn search_field(ui: &mut Ui, r: Rect, st: &mut HistoryState, snapshot: bool) {
 fn filter_switch(ui: &mut Ui, r: Rect, st: &mut HistoryState, all: usize, failed: usize) {
     let ft = font_semi(12.0);
     let fc = font_semi(11.5);
-    let mut items = vec![("Усі", all, false)];
+    let mut items = vec![(t("Усі"), all, false)];
     if failed > 0 || st.only_failed {
-        items.push(("Не розпізнались", failed, true));
+        items.push((t("Не розпізнались"), failed, true));
     }
     let mut x = r.left();
     let mut cells = Vec::new();
@@ -799,9 +772,9 @@ fn take_list(
 ) {
     if list.is_empty() {
         let t = if st.query.trim().is_empty() {
-            if st.only_failed { "Нерозпізнаних записів немає.".to_string() } else { "Поки що порожньо.".to_string() }
+            if st.only_failed { t("Нерозпізнаних записів немає.").to_string() } else { t("Поки що порожньо.").to_string() }
         } else {
-            format!("За «{}» нічого не знайшлося.", st.query)
+            tf("За «{0}» нічого немає.", &[&st.query])
         };
         let g = wrapped(ui, &t, font(13.0), Palette::ASH, rect.width() - 44.0, 3, 0.0);
         paint_galley(ui, pos2(rect.left() + 22.0, rect.top() + 18.0 + (lh(13.0) - g.rows[0].size.y) / 2.0), g, Palette::ASH);
@@ -868,12 +841,12 @@ fn day_header(ui: &mut Ui, title: &str) {
 
 fn status_line(e: &Entry) -> String {
     match e.status {
-        EntryStatus::Recording => "Іде запис…".into(),
-        EntryStatus::Transcribing => "Розпізнаю…".into(),
-        EntryStatus::Failed => format!("Не розпізналось: {}", e.error.as_deref().unwrap_or("невідома причина").to_lowercase()),
-        EntryStatus::Cancelled => "Скасовано, звук збережено".into(),
-        EntryStatus::Empty => "Тиша — слів не почуто".into(),
-        _ => "Без тексту".into(),
+        EntryStatus::Recording => t("Іде запис…").into(),
+        EntryStatus::Transcribing => t("Розпізнаю…").into(),
+        EntryStatus::Failed => super::panel::failed_line(e),
+        EntryStatus::Cancelled => t("Скасовано, запис збережено").into(),
+        EntryStatus::Empty => t("Нічого не почуто").into(),
+        _ => t("Без тексту").into(),
     }
 }
 
@@ -910,7 +883,7 @@ fn take_row(ui: &mut Ui, e: &Entry, selected: bool, peaks: Option<&[f32]>, busy:
     let top = rect.top();
     // час
     let tc = if selected { Palette::FILAMENT } else { Palette::ASH };
-    p.text(pos2(rect.left() + 38.0, top + 11.0 + lh(11.5) / 2.0), Align2::RIGHT_CENTER, e.ts.format("%H:%M").to_string(), font(11.5), tc);
+    p.text(pos2(rect.left() + 38.0, top + 11.0 + lh(11.5) / 2.0), Align2::RIGHT_CENTER, i18n::hm(&e.ts), font(11.5), tc);
     // стрічка часу з точкою
     let rx = rect.left() + 38.0 + 13.0;
     let line_c = op(Palette::PAPER, 0.08);
@@ -928,7 +901,7 @@ fn take_row(ui: &mut Ui, e: &Entry, selected: bool, peaks: Option<&[f32]>, busy:
     let fd = font(11.0);
     let dw = text_width(ui, &dur, &fd);
     p.text(pos2(cr, hy), Align2::RIGHT_CENTER, &dur, fd, Palette::ASH);
-    let name = e.app_name.as_deref().unwrap_or("Невідома програма");
+    let name = e.app_name.as_deref().unwrap_or(t("Невідома програма"));
     let g = one_line(ui, name, font_semi(12.0), op(Palette::PAPER, 0.9), (cr - dw - 4.0) - (cx + 20.0));
     let gh = g.size().y;
     p.galley(pos2(cx + 20.0, hy - gh / 2.0), g, Palette::PAPER);
@@ -1007,44 +980,43 @@ fn mini_wave(ui: &Ui, rect: Rect, peaks: Option<&[f32]>, active: bool) {
 // MARK: - Права панель: обрана диктовка
 
 fn headline(e: &Entry) -> String {
-    let app = e.app_name.as_deref().unwrap_or("програму");
     match e.status {
-        EntryStatus::Pasted => format!("Вставлено в «{app}»"),
-        EntryStatus::Copied => "Скопійовано в буфер".into(),
-        EntryStatus::Ready => "Розпізнано пізніше, коли з'явився зв'язок".into(),
-        EntryStatus::Failed => format!("Не розпізналось: {}", e.error.as_deref().unwrap_or("невідома причина").to_lowercase()),
-        EntryStatus::Empty => "Тиша — слів не почуто".into(),
-        EntryStatus::Cancelled => "Скасовано".into(),
-        EntryStatus::Recording => "Іде запис…".into(),
-        EntryStatus::Transcribing => "Розпізнаю…".into(),
-        EntryStatus::Discarded => "Відкинуто".into(),
+        EntryStatus::Pasted => tf("Вставлено в «{0}»", &[&e.app_name.as_deref().unwrap_or(t("програму"))]),
+        EntryStatus::Copied => t("Скопійовано в буфер").into(),
+        EntryStatus::Ready => t("Розпізнано пізніше").into(),
+        EntryStatus::Failed => super::panel::failed_line(e),
+        EntryStatus::Empty => t("Нічого не почуто").into(),
+        EntryStatus::Cancelled => t("Скасовано").into(),
+        EntryStatus::Recording => t("Іде запис…").into(),
+        EntryStatus::Transcribing => t("Розпізнаю…").into(),
+        EntryStatus::Discarded => t("Відкинуто").into(),
     }
 }
 
-fn explain(e: &Entry) -> (&'static str, String) {
-    match e.status {
+fn explain(e: &Entry, trigger_title: &str) -> (String, String) {
+    let (title, note) = match e.status {
         EntryStatus::Failed => {
-            let auto = if e.retryable { " Коли з'явиться зв'язок, Voice спробує сам." } else { "" };
-            ("Текст не вийшов, але звук на місці.", format!("Натисни «Спробувати ще», щоб розпізнати запис знову.{auto}"))
+            let note = t("Натисни «Спробувати ще».");
+            let auto = if e.retryable { format!(" {}", t("Voice спробує сам, коли буде зв'язок.")) } else { String::new() };
+            (t("Не розпізналось, але запис є."), format!("{note}{auto}"))
         }
         EntryStatus::Cancelled => (
-            "Ти скасував цей запис.",
-            if e.has_audio() { "Звук збережено — його можна розпізнати." } else { "Звуку не збереглося." }.into(),
+            t("Запис скасовано."),
+            if e.has_audio() { t("Його можна розпізнати.") } else { t("Запис не збережено.") }.into(),
         ),
-        EntryStatus::Empty => (
-            "У цьому записі тиша.",
-            "Мікрофон нічого не почув — перевір, чи правильний вибрано в налаштуваннях звуку.".into(),
-        ),
-        EntryStatus::Recording => ("Слухаю…", "Натисни правий Shift ще раз, щоб закінчити.".into()),
-        EntryStatus::Transcribing => ("Перетворюю голос на текст…", "Зазвичай це 2–5 секунд.".into()),
-        _ => ("Тексту немає.", String::new()),
-    }
+        EntryStatus::Empty => (t("У записі тиша."), t("Перевір мікрофон у налаштуваннях звуку.").into()),
+        EntryStatus::Recording => (t("Слухаю…"), tf("Натисни {0} ще раз, щоб закінчити.", &[&t(trigger_title)])),
+        EntryStatus::Transcribing => (t("Розпізнаю…"), t("Зазвичай 2-5 с.").into()),
+        _ => (t("Тексту немає."), String::new()),
+    };
+    (title.to_string(), note)
 }
 
 fn facts(e: &Entry) -> String {
-    let mut s = format!("{}, {} с голосу.", words_text(e.words() as i64), e.audio_s.round() as i64);
+    let mut s = tf("{0}, {1} с голосу.", &[&i18n::words(e.words() as i64), &(e.audio_s.round() as i64)]);
     if let Some(ms) = e.total_ms {
-        s += &format!(" Розпізнано за {} с.", ua1(ms as f64 / 1000.0));
+        s += " ";
+        s += &tf("Розпізнано за {0} с.", &[&i18n::num1(ms as f64 / 1000.0)]);
     }
     s
 }
@@ -1057,6 +1029,7 @@ fn detail_pane(
     st: &mut HistoryState,
     waves: &Waveforms,
     play: PlaybackInfo,
+    trigger_title: &str,
     snapshot: bool,
     out: &mut Vec<HistoryAction>,
 ) {
@@ -1087,9 +1060,9 @@ fn detail_pane(
     if e.has_text() {
         transcript(ui, area, e, snapshot);
     } else {
-        let (title, note) = explain(e);
+        let (title, note) = explain(e, trigger_title);
         let w = (x1 - x0).min(560.0);
-        let g = wrapped(ui, title, font_serif(19.0), op(Palette::PAPER, 0.9), w, 3, 0.0);
+        let g = wrapped(ui, &title, font_serif(19.0), op(Palette::PAPER, 0.9), w, 3, 0.0);
         let n = g.rows.len().max(1) as f32;
         let gy = area.top() + (lh(19.0) - g.rows[0].size.y) / 2.0;
         paint_galley(ui, pos2(x0, gy), g, Palette::PAPER);
@@ -1138,7 +1111,7 @@ fn deck(
     }
     let (glyph, dx) = if playing { (phf::PAUSE, 0.0) } else { (phf::PLAY, 1.5) };
     ui.painter().text(pc + vec2(dx, 0.0), Align2::CENTER_CENTER, glyph, font_icon_fill(17.0), Palette::SMOKE);
-    let resp = resp.on_hover_text(if playing { "Пауза (пробіл)" } else { "Прослухати (пробіл)" });
+    let resp = resp.on_hover_text(if playing { t("Пауза (пробіл)") } else { t("Прослухати (пробіл)") });
     if resp.clicked() {
         out.push(HistoryAction::Play(e.id.clone()));
     }
@@ -1286,9 +1259,9 @@ fn action_bar(ui: &mut Ui, rect: Rect, e: &Entry, st: &HistoryState, out: &mut V
     let retrying = st.retrying.contains(&e.id);
     let mut bu = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
     bu.spacing_mut().item_spacing = vec2(10.0, 0.0);
-    let retry_title = if retrying { "Розпізнаю…" } else { "Спробувати ще" };
+    let retry_title = if retrying { t("Розпізнаю…") } else { t("Спробувати ще") };
     if e.has_text() {
-        if primary_button(&mut bu, "Копіювати", Some("Ctrl+C"), ph::COPY, 34.0).clicked() {
+        if primary_button(&mut bu, t("Копіювати"), Some("Ctrl+C"), ph::COPY, 34.0).clicked() {
             out.push(HistoryAction::Copy(e.id.clone()));
         }
     } else if e.has_audio() && matches!(e.status, EntryStatus::Failed | EntryStatus::Cancelled)
@@ -1298,12 +1271,12 @@ fn action_bar(ui: &mut Ui, rect: Rect, e: &Entry, st: &HistoryState, out: &mut V
         out.push(HistoryAction::Retry(e.id.clone()));
     }
     if e.has_text() && e.has_audio() && !e.busy() {
-        let t = if retrying { "Розпізнаю…" } else { "Розпізнати ще раз" };
-        if ghost_button(&mut bu, t, ph::ARROW_CLOCKWISE, None, 34.0).clicked() && !retrying {
+        let title = if retrying { t("Розпізнаю…") } else { t("Розпізнати ще раз") };
+        if ghost_button(&mut bu, title, ph::ARROW_CLOCKWISE, None, 34.0).clicked() && !retrying {
             out.push(HistoryAction::Retry(e.id.clone()));
         }
     }
-    if e.has_audio() && !e.busy() && ghost_button(&mut bu, "Показати файл", ph::FOLDER, None, 34.0).clicked() {
+    if e.has_audio() && !e.busy() && ghost_button(&mut bu, t("Показати файл"), ph::FOLDER, None, 34.0).clicked() {
         out.push(HistoryAction::Reveal(e.id.clone()));
     }
 }
@@ -1314,22 +1287,22 @@ fn empty_studio(ui: &Ui, rect: Rect, trigger_title: &str, is_empty: bool) {
     let mut y = rect.center().y - total / 2.0;
     let cx = rect.center().x;
     // знак: дев'ять капсул, як WaveGlyph(animated: false)
-    let t = 0.6f64;
+    let phase = 0.6f64;
     let p = ui.painter();
     let gx = cx - (9.0 * 5.0 + 8.0 * 5.0) / 2.0;
     for i in 0..9 {
         let shape = 1.0 - (i as f64 - 4.0).abs() / 6.0;
-        let h = 0.22 + 0.78 * (0.5 + 0.5 * (t * 2.4 - i as f64 * 0.6).sin()) * shape;
+        let h = 0.22 + 0.78 * (0.5 + 0.5 * (phase * 2.4 - i as f64 * 0.6).sin()) * shape;
         let bh = 52.0 * h as f32;
         let r = Rect::from_min_size(pos2(gx + i as f32 * 10.0, y + 26.0 - bh / 2.0), vec2(5.0, bh));
         p.rect_filled(r, CornerRadius::same(2), glow_color(i as f64 / 8.0));
     }
     y += 52.0 + 16.0;
-    let title = if is_empty { "Тут будуть твої диктовки" } else { "Обери диктовку ліворуч" };
+    let title = if is_empty { t("Тут будуть твої диктовки") } else { t("Обери диктовку ліворуч") };
     p.text(pos2(cx, y + lh(24.0) / 2.0), Align2::CENTER_CENTER, title, font_title(ui, 24.0), Palette::PAPER);
     y += lh(24.0) + 16.0;
     if is_empty {
-        let s = format!("Двічі натисни {trigger_title}, говори, а тоді натисни його ще раз.");
+        let s = tf("Двічі натисни {0} і говори.", &[&t(trigger_title)]);
         p.text(pos2(cx, y + lh(13.5) / 2.0), Align2::CENTER_CENTER, s, font(13.5), Palette::ASH);
     }
 }
@@ -1410,7 +1383,7 @@ pub fn history_keys(ctx: &egui::Context, store: &HistoryStore, st: &mut HistoryS
             .plugin_opt::<egui::text_selection::LabelSelectionState>()
             .is_some_and(|p| p.lock().has_selection());
         if has_selection {
-            st.flash("Скопійовано виділене");
+            st.flash(t("Скопійовано виділене"));
         } else if let Some((id, true, _)) = &selected {
             out.push(HistoryAction::Copy(id.clone()));
         }

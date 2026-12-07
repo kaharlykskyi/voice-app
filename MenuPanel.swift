@@ -1,20 +1,18 @@
 // Панель Voice під значком у смужці меню — замість стандартного сірого меню macOS.
-// Угорі — стан і шестірня налаштувань; на сторінках «Налаштування» і «Статистика» — «‹ Назад» (і Esc). Далі остання диктовка: текст книжковим шрифтом
+// Угорі — стан і шестірня (відкриває вікно налаштувань); на сторінці «Статистика» — «‹ Назад» (і Esc). Далі остання диктовка: текст книжковим шрифтом
 // і кнопки «Копіювати» / «Вставити». Нижче — попередні диктовки (клік копіює), історія, статистика, підказка клавіш, вихід.
 // Esc або клік деінде — закрити. Правий клік по значку — старе системне меню (про запас).
 //
 // Панель не активує Voice: програма, в якій ти друкуєш, лишається попереду, тож «Вставити» вставляє туди.
 import AppKit
-import ServiceManagement
 import SwiftUI
 
 enum MenuPage {
-    case main, settings, stats
+    case main, stats
     var title: String {
         switch self {
         case .main: return "Voice"
-        case .settings: return "Налаштування"
-        case .stats: return "Статистика і баланс"
+        case .stats: return T("Статистика і баланс")
         }
     }
 }
@@ -25,17 +23,10 @@ final class MenuModel: ObservableObject {
     @Published var axTrusted = true
     @Published var micOK = true
     @Published var trigger = TriggerKey.byId(Settings().trigger)
-    @Published var style = BarStyle(rawValue: Settings().style) ?? .wave
-    @Published var soundTitle = ""
-    @Published var login = SMAppService.Status.notRegistered   // автозапуск разом із Маком
-    @Published var vocabularySize = 0
     @Published var credit: CreditCheck?
     @Published var keyTail: String?                 // останні 6 символів ключа AssemblyAI; nil — ключа немає
-    @Published var language = Settings().language   // мова диктовки: "uk" | "ru"
     @Published var copiedId: String?
     @Published var page = MenuPage.main
-    @Published var audioBytes: Int64 = 0            // скільки займає звук диктовок
-    @Published var audioFiles = 0
     @Published var maxBody: CGFloat = 700           // найбільша висота сторінки (екран мінус шапка й низ)
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 }
@@ -45,16 +36,9 @@ struct MenuActions {
     var paste: (Entry) -> Void = { _ in }
     var retry: (Entry) -> Void = { _ in }
     var openHistory: (Entry?) -> Void = { _ in }
-    var setTrigger: (TriggerKey) -> Void = { _ in }
-    var setLanguage: (String) -> Void = { _ in }
-    var deleteAudio: () -> Void = {}
-    var uninstall: () -> Void = {}
-    var setStyle: (BarStyle) -> Void = { _ in }
+    var openSettings: () -> Void = {}
     var openDashboard: () -> Void = {}
     var checkCredit: () -> Void = {}
-    var setLaunchAtLogin: (Bool) -> Void = { _ in }
-    var openVocabulary: () -> Void = {}
-    var openSounds: () -> Void = {}
     var openPermissions: () -> Void = {}
     var setKey: () -> Void = {}
     var getKey: () -> Void = {}
@@ -66,6 +50,7 @@ struct MenuActions {
 extension TriggerKey {
     /// Значок клавіші для підказок: ⇧ або ⌥.
     var glyph: String { family == .maskShift ? "⇧" : "⌥" }
+    /// Українською — показується через T().
     var shortTitle: String {
         switch id {
         case "rshift": return "Правий ⇧"
@@ -81,13 +66,11 @@ struct MenuView: View {
     @ObservedObject var model: MenuModel
     @ObservedObject var store: HistoryStore
     @ObservedObject var ui: HistoryUI
+    @ObservedObject private var l10n = L10n.shared
     var actions: MenuActions
     var snapshot = false
 
     static let width: CGFloat = 360
-    /// Налаштування — ширші, у дві колонки (щоб не були вищі за екран).
-    static let wideWidth: CGFloat = 660
-    static func width(for page: MenuPage) -> CGFloat { page == .settings ? wideWidth : width }
 
     /// Що показує панель: розпізнані й нерозпізнані диктовки (без тиші, скасованих і тих, що ще йдуть).
     static func takes(_ entries: [Entry], limit: Int = 5) -> [Entry] {
@@ -105,7 +88,6 @@ struct MenuView: View {
             header
             switch model.page {
             case .main: mainPage.transition(.opacity)
-            case .settings: settingsPage.transition(.opacity)
             case .stats:
                 FitScroll(maxHeight: model.maxBody, snapshot: snapshot) {
                     StatsPage(stats: UsageStats(store.entries, credit: model.credit), openDashboard: actions.openDashboard,
@@ -115,7 +97,8 @@ struct MenuView: View {
             }
             footer
         }
-        .frame(width: Self.width(for: model.page))
+        .frame(width: Self.width)
+        .id(l10n.lang)                                           // інша мова — перемалювати все
         .background(MenuBackdrop())
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.paper.color.opacity(0.1)))
@@ -138,7 +121,7 @@ struct MenuView: View {
                 Text("Voice").font(.system(size: 13.5, weight: .semibold)).foregroundColor(Palette.paper.color)
                 Spacer(minLength: 8)
                 StatusChip(model: model, needsPermission: needsPermission, needsKey: needsKey, snapshot: snapshot)
-                IconButton(icon: "gearshape", help: "Налаштування") { setPage(.settings) }
+                IconButton(icon: "gearshape", help: T("Налаштування")) { actions.openSettings() }
             }
             .padding(.leading, 16)
             .padding(.trailing, 10)
@@ -199,14 +182,14 @@ struct MenuView: View {
 
     private var permission: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(!model.axTrusted ? "Немає дозволу «Універсальний доступ»" : "Немає дозволу на мікрофон")
+            Text(!model.axTrusted ? T("Немає дозволу «Універсальний доступ»") : T("Немає доступу до мікрофона"))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Palette.signal.color)
-            Text(!model.axTrusted ? "Без нього Voice не чує клавіш і не вставляє текст." : "Без нього Voice не чує голосу.")
+            Text(!model.axTrusted ? T("Дозволь його в налаштуваннях системи.") : T("Дозволь його в налаштуваннях системи."))
                 .font(.system(size: 12))
                 .foregroundColor(Palette.ash.color)
                 .fixedSize(horizontal: false, vertical: true)
-            GhostButton(title: "Відкрити налаштування дозволів", icon: "lock.open", height: 28) { actions.openPermissions() }
+            GhostButton(title: T("Відкрити налаштування"), icon: "lock.open", height: 28) { actions.openPermissions() }
                 .padding(.top, 5)
         }
         .padding(12)
@@ -220,16 +203,16 @@ struct MenuView: View {
     /// Ключа AssemblyAI немає — без нього нічого не розпізнається, тож кажемо про це одразу й прямо.
     private var keySetup: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Не налаштовано ключ AssemblyAI")
+            Text(T("Немає ключа AssemblyAI"))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Palette.signal.color)
-            Text("Голос розпізнає сервіс AssemblyAI. Ключ безкоштовний: на assemblyai.com → API Keys, там же $50 кредитів.")
+            Text(T("Без нього Voice не розпізнає голос."))
                 .font(.system(size: 12))
                 .foregroundColor(Palette.ash.color)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                PrimaryButton(title: "Вставити ключ", key: nil, icon: "key.fill", height: 28) { actions.setKey() }
-                GhostButton(title: "Отримати ключ", icon: "arrow.up.right", height: 28) { actions.getKey() }
+                PrimaryButton(title: T("Вставити ключ"), key: nil, icon: "key.fill", height: 28) { actions.setKey() }
+                GhostButton(title: T("Отримати ключ"), icon: "arrow.up.right", height: 28) { actions.getKey() }
             }
             .padding(.top, 5)
         }
@@ -243,8 +226,8 @@ struct MenuView: View {
 
     private var recordingControls: some View {
         HStack(spacing: 8) {
-            PrimaryButton(title: "Зупинити", key: model.trigger.glyph, icon: "stop.fill", height: 30) { actions.stop() }
-            GhostButton(title: "Скасувати", icon: "xmark", key: "Esc", height: 30) { actions.cancel() }
+            PrimaryButton(title: T("Зупинити"), key: model.trigger.glyph, icon: "stop.fill", height: 30) { actions.stop() }
+            GhostButton(title: T("Скасувати"), icon: "xmark", key: "Esc", height: 30) { actions.cancel() }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
@@ -253,10 +236,10 @@ struct MenuView: View {
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Тут з'явиться остання диктовка")
+            Text(T("Тут з'явиться остання диктовка"))
                 .font(.system(size: 15, design: .serif))
                 .foregroundColor(Palette.paper.color.opacity(0.92))
-            Text("Двічі натисни \(model.trigger.title), говори, а тоді натисни його ще раз.")
+            Text(T("Двічі натисни {0} і говори.", T(model.trigger.title)))
                 .font(.system(size: 12))
                 .foregroundColor(Palette.ash.color)
                 .fixedSize(horizontal: false, vertical: true)
@@ -267,84 +250,14 @@ struct MenuView: View {
     }
 
     private var summary: String {
-        let nb = "\u{00A0}"                                         // число не відривається від слова
-        func takes(_ n: Int) -> String { "\(n)\(nb)\(uaPlural(n, "диктовка", "диктовки", "диктовок"))" }
+        func takes(_ n: Int) -> String { numbered(n, "диктовка", "диктовки", "диктовок") }
         let withText = store.entries.filter { $0.hasText && $0.status != .discarded }
         let today = withText.filter { Calendar.current.isDateInToday($0.ts) }
         if !today.isEmpty {
             let w = today.reduce(0) { $0 + $1.words }
-            return "Сьогодні \(takes(today.count)), \(groupDigits(w))\(nb)\(uaPlural(w, "слово", "слова", "слів"))"
+            return T("Сьогодні {0}, {1}", takes(today.count), wordsLabel(w))
         }
-        return withText.isEmpty ? "Тут збиратимуться всі диктовки" : "Усього \(takes(withText.count))"
-    }
-
-    // MARK: Налаштування
-
-    private var settingsPage: some View {
-        let col = (Self.wideWidth - 32 - 24) / 2
-        return HStack(alignment: .top, spacing: 24) {
-            VStack(alignment: .leading, spacing: 18) {
-                SettingBlock(title: "Ключ AssemblyAI", note: model.keyTail == nil ? "Без ключа Voice не розпізнає голос." : nil) {
-                    FieldButton(icon: "key.fill", title: model.keyTail.map { "Налаштовано · …\($0)" } ?? "Не налаштовано",
-                                detail: model.keyTail == nil ? "Додати" : "Змінити", warn: model.keyTail == nil) { actions.setKey() }
-                }
-                SettingBlock(title: "Мова диктовки", note: model.language == "uk"
-                             ? "Українську розпізнає звичайна модель AssemblyAI: текст з'явиться за 2–4 с після кінця запису."
-                             : "Російську розпізнає модель для диктовки: текст з'являється майже одразу.") {
-                    Segmented(options: [SegOption(id: "uk", title: "Українська"), SegOption(id: "ru", title: "Русский")],
-                              selected: model.language, reduceMotion: model.reduceMotion) { id in
-                        actions.setLanguage(id)
-                    }
-                }
-                SettingBlock(title: "Словник", note: "Слова, які треба писати саме так: API, Shell, Laravel. Діє з наступної диктовки.") {
-                    let n = model.vocabularySize
-                    FieldButton(icon: "character.book.closed.fill", title: "Відкрити словник",
-                                detail: n == 0 ? "порожній" : "\(n) \(uaPlural(n, "термін", "терміни", "термінів"))") { actions.openVocabulary() }
-                }
-                SettingBlock(title: "Клавіша для диктовки", note: "Двічі — почати, ще раз — зупинити.") {
-                    Segmented(options: TriggerKey.all.map { SegOption(id: $0.id, title: $0.shortTitle) },
-                              selected: model.trigger.id, reduceMotion: model.reduceMotion) { id in
-                        actions.setTrigger(TriggerKey.byId(id))
-                    }
-                }
-            }
-            .frame(width: col, alignment: .leading)
-            VStack(alignment: .leading, spacing: 18) {
-                SettingBlock(title: "Вигляд смужки", note: "Натисни — і смужка покажеться внизу екрана.") {
-                    Segmented(options: BarStyle.allCases.map { SegOption(id: $0.rawValue, title: $0.title) },
-                              selected: model.style.rawValue, reduceMotion: model.reduceMotion) { raw in
-                        if let s = BarStyle(rawValue: raw) { actions.setStyle(s) }
-                    }
-                }
-                SettingBlock(title: "Звуки", note: nil) {
-                    FieldButton(title: model.soundTitle.isEmpty ? "Обрати" : model.soundTitle,
-                                detail: "Послухати всі") { actions.openSounds() }
-                }
-                SettingBlock(title: "Запуск", note: model.login == .requiresApproval
-                             ? "Увімкни Voice у System Settings → General → Login Items." : nil) {
-                    Segmented(options: [SegOption(id: "on", title: "Разом із Маком"), SegOption(id: "off", title: "Вручну")],
-                              selected: model.login == .enabled || model.login == .requiresApproval ? "on" : "off",
-                              reduceMotion: model.reduceMotion) { id in
-                        actions.setLaunchAtLogin(id == "on")
-                    }
-                }
-                SettingBlock(title: "Записи", note: "Звук диктовок зберігається, щоб їх можна було прослухати чи розпізнати ще раз. "
-                             + "Старший за 14 днів видаляється сам; текст лишається в історії.") {
-                    FieldButton(icon: "waveform",
-                                title: model.audioFiles == 0 ? "Звук диктовок · порожньо" : "Звук диктовок · \(fileSize(model.audioBytes))",
-                                detail: model.audioFiles == 0 ? "" : "Видалити") {
-                        if model.audioFiles > 0 { actions.deleteAudio() }
-                    }
-                }
-                SettingBlock(title: "Видалити Voice", note: nil) {
-                    FieldButton(icon: "trash", title: "Видалити Voice з цього Мака", detail: "", warn: true) { actions.uninstall() }
-                }
-            }
-            .frame(width: col, alignment: .leading)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 18)
+        return withText.isEmpty ? T("Диктовок ще немає") : T("Усього {0}", takes(withText.count))
     }
 
     // MARK: Низ
@@ -353,11 +266,11 @@ struct MenuView: View {
         let g = model.trigger.glyph
         return HStack(spacing: 6) {
             KeyCap(text: "\(g) \(g)")
-            Text("почати")
+            Text(T("почати"))
             KeyCap(text: g).padding(.leading, 6)
-            Text("стоп")
+            Text(T("стоп"))
             KeyCap(text: "Esc").padding(.leading, 6)
-            Text("скасувати")
+            Text(T("скасувати"))
             Spacer(minLength: 8)
             QuitButton { actions.quit() }
         }
@@ -414,23 +327,23 @@ private struct StatusChip: View {
 
     @ViewBuilder private var label: some View {
         if needsPermission {
-            Text("Потрібен дозвіл")
+            Text(T("Потрібен дозвіл"))
         } else if needsKey && model.phase == .idle {
-            Text("Немає ключа")
+            Text(T("Немає ключа"))
         } else {
             switch model.phase {
             case .idle:
-                Text("Готовий")
+                Text(T("Готовий"))
             case .recording:
                 if snapshot {
-                    Text("Записую 0:07")
+                    Text(T("Записую {0}", "0:07"))
                 } else {
                     TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                        Text("Записую \(clock(monoNow() - model.recStart))")
+                        Text(T("Записую {0}", clock(monoNow() - model.recStart)))
                     }
                 }
             case .transcribing:
-                Text("Розпізнаю…")
+                Text(T("Розпізнаю…"))
             }
         }
     }
@@ -450,12 +363,12 @@ private struct Featured: View {
                     .font(.system(size: 12, weight: .semibold).monospacedDigit())
                     .foregroundColor(Palette.filament.color)
                 AppIconView(bundle: e.appBundle).frame(width: 14, height: 14).padding(.leading, 6)
-                Text(e.appName ?? "Невідома програма")
+                Text(e.appName ?? T("Невідома програма"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(Palette.ash.color)
                     .lineLimit(1)
                 Spacer(minLength: 6)
-                Text(e.hasText ? wordsText(e.words) : clock(e.audioS.rounded()))
+                Text(e.hasText ? wordsLabel(e.words) : clock(e.audioS.rounded()))
                     .font(.system(size: 11.5).monospacedDigit())
                     .foregroundColor(Palette.ash.color)
             }
@@ -468,27 +381,27 @@ private struct Featured: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 7)
             } else {
-                Text("Не розпізналось: \((e.error ?? "невідома причина").lowercased())")
+                Text(failedLine(e))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(Palette.signal.color)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 7)
-                Text(e.hasAudio ? "Запис збережено — можна розпізнати ще раз." : "Звуку цієї диктовки вже немає.")
+                Text(e.hasAudio ? T("Запис збережено, можна спробувати ще.") : T("Запису вже немає."))
                     .font(.system(size: 12))
                     .foregroundColor(Palette.ash.color)
                     .padding(.top, 3)
             }
             HStack(spacing: 8) {
                 if e.hasText {
-                    PrimaryButton(title: copied ? "Скопійовано" : "Копіювати", key: copied ? nil : "⌃⌥C",
+                    PrimaryButton(title: copied ? T("Скопійовано") : T("Копіювати"), key: copied ? nil : "⌃⌥C",
                                   icon: copied ? "checkmark" : "doc.on.doc", height: 30) { actions.copy(e) }
-                    GhostButton(title: "Вставити", icon: "character.cursor.ibeam", key: "⌃⌥V", height: 30) { actions.paste(e) }
+                    GhostButton(title: T("Вставити"), icon: "character.cursor.ibeam", key: "⌃⌥V", height: 30) { actions.paste(e) }
                 } else {
                     if e.hasAudio {
-                        PrimaryButton(title: retrying ? "Розпізнаю…" : "Спробувати ще", key: nil, icon: "arrow.clockwise",
+                        PrimaryButton(title: retrying ? T("Розпізнаю…") : T("Спробувати ще"), key: nil, icon: "arrow.clockwise",
                                       height: 30) { if !retrying { actions.retry(e) } }
                     }
-                    GhostButton(title: "В історії", icon: "clock", height: 30) { actions.openHistory(e) }
+                    GhostButton(title: T("В історії"), icon: "clock", height: 30) { actions.openHistory(e) }
                 }
                 Spacer(minLength: 0)
             }
@@ -516,7 +429,7 @@ private struct OlderRow: View {
                 if copied {
                     HStack(spacing: 5) {
                         Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
-                        Text("Скопійовано").font(.system(size: 12.5, weight: .semibold))
+                        Text(T("Скопійовано")).font(.system(size: 12.5, weight: .semibold))
                     }
                     .foregroundColor(Palette.amber.color)
                     .transition(.opacity)
@@ -526,7 +439,7 @@ private struct OlderRow: View {
                         .foregroundColor(Palette.paper.color.opacity(hover ? 0.97 : 0.8))
                         .lineLimit(1)
                 } else {
-                    Text("Не розпізналось: \((e.error ?? "невідома причина").lowercased())")
+                    Text(failedLine(e))
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(Palette.signal.color)
                         .lineLimit(1)
@@ -540,7 +453,7 @@ private struct OlderRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help(e.hasText ? "Скопіювати" : "Відкрити в історії")
+        .help(e.hasText ? T("Скопіювати") : T("Відкрити в історії"))
     }
 }
 
@@ -553,7 +466,7 @@ private struct HistoryRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Відкрити історію")
+                    Text(T("Відкрити історію"))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(Palette.paper.color.opacity(hover ? 1 : 0.9))
                     Text(summary)
@@ -568,98 +481,6 @@ private struct HistoryRow: View {
             .frame(height: 46)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.paper.color.opacity(hover ? 0.055 : 0)))
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-    }
-}
-
-private struct SettingBlock<Content: View>: View {
-    let title: String
-    let note: String?
-    let content: Content
-
-    init(title: String, note: String?, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.note = note
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Palette.paper.color.opacity(0.9))
-            content
-            if let note {
-                Text(note).font(.system(size: 11.5)).foregroundColor(Palette.ash.color)
-            }
-        }
-    }
-}
-
-private struct SegOption: Identifiable {
-    let id: String
-    let title: String
-}
-
-/// Перемикач з кількох варіантів: бурштинова плашка перебігає під обраний.
-private struct Segmented: View {
-    let options: [SegOption]
-    let selected: String
-    let reduceMotion: Bool
-    let pick: (String) -> Void
-    @Namespace private var ns
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options) { o in
-                Button {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82)) { pick(o.id) }
-                } label: {
-                    Text(o.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(o.id == selected ? Palette.smoke.color : Palette.paper.color.opacity(0.75))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 26)
-                        .background {
-                            if o.id == selected {
-                                Capsule().fill(Palette.amber.color).matchedGeometryEffect(id: "seg", in: ns)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(2)
-        .background(Capsule().fill(Palette.paper.color.opacity(0.05)))
-        .overlay(Capsule().strokeBorder(Palette.paper.color.opacity(0.08)))
-    }
-}
-
-private struct FieldButton: View {
-    var icon = "speaker.wave.2.fill"
-    let title: String
-    let detail: String
-    var warn = false
-    let action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 11)).foregroundColor(warn ? Palette.signal.color : Palette.amber.color)
-                Text(title).font(.system(size: 12.5, weight: .medium))
-                    .foregroundColor(warn ? Palette.signal.color : Palette.paper.color.opacity(0.92))
-                Spacer(minLength: 6)
-                Text(detail).font(.system(size: 11.5)).foregroundColor(Palette.ash.color)
-                Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .bold)).foregroundColor(Palette.ash.color)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(Capsule().fill(Palette.paper.color.opacity(hover ? 0.085 : 0.05)))
-            .overlay(Capsule().strokeBorder(Palette.paper.color.opacity(0.08)))
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
@@ -690,7 +511,7 @@ private struct IconButton: View {
 
 /// «‹ Назад» — на попередню сторінку панелі (або з вікна — назад у панель).
 struct BackButton: View {
-    var title = "Назад"
+    var title = T("Назад")
     let action: () -> Void
     @State private var hover = false
 
@@ -709,7 +530,7 @@ struct BackButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("Назад")
+        .help(title)
         .accessibilityLabel(title)
     }
 }
@@ -729,8 +550,8 @@ private struct QuitButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("Вийти з Voice")
-        .accessibilityLabel("Вийти з Voice")
+        .help(T("Вийти з Voice"))
+        .accessibilityLabel(T("Вийти з Voice"))
     }
 }
 
@@ -742,14 +563,6 @@ private struct MenuBackdrop: View {
             .overlay(Image(nsImage: Grain.image).resizable(resizingMode: .tile).opacity(0.03))
             .allowsHitTesting(false)
     }
-}
-
-/// 860 000 → «840 КБ», 124 000 000 → «118 МБ», 1,3 млрд → «1,2 ГБ» (двійкові одиниці, як у Windows-версії).
-func fileSize(_ bytes: Int64) -> String {
-    let b = Double(bytes), kb = 1024.0, mb = kb * 1024, gb = mb * 1024
-    if b < mb { return "\(Int((b / kb).rounded(.up)))\u{00A0}КБ" }
-    if b < gb { let v = b / mb; return v < 10 ? "\(ua1(v))\u{00A0}МБ" : "\(Int(v.rounded()))\u{00A0}МБ" }
-    return "\(ua1(b / gb))\u{00A0}ГБ"
 }
 
 private struct PageHeightKey: PreferenceKey {
@@ -870,7 +683,7 @@ final class MenuPanelController {
         model.maxBody = max(240, vf.height - 12 - 92 - 8)        // шапка 50 і низ 42
         anchorX = a.minX
         visible = vf
-        let w = MenuView.width(for: model.page)
+        let w = MenuView.width
         let fit = host.fittingSize.height
         let h = min(fit > 120 ? fit : lastHeight, vf.height - 12)
         top = min(a.minY, vf.maxY) - 6

@@ -15,7 +15,7 @@ let api: URLSession = {
 enum Failure {
     case noKeys, keysRejected, network(String), server(String), failed(String), timeout
 
-    /// Коротко — для плашки.
+    /// Коротко — для плашки й історії. Українською (так і зберігається в історії); показують через T().
     var reason: String {
         switch self {
         case .noKeys: return "Не налаштовано ключ"
@@ -70,7 +70,7 @@ private enum StepError: Error {
 }
 
 /// Розпізнає WAV. Ключі — у порядку файлу, починаючи з `startAt` (останній, що спрацював).
-/// `language` — мова диктовки ("uk" чи "ru"), без автовизначення: воно плутало українську з російською.
+/// `language` — мова диктовки ("uk", "en" чи "ru"), без автовизначення: воно плутало українську з російською.
 func transcribe(_ wav: Data, keys: [String], startAt: Int, language: String = "uk",
                 note: @escaping (String) -> Void) async -> Outcome {
     guard !keys.isEmpty else { return Outcome(failure: .noKeys) }
@@ -118,10 +118,14 @@ private func pipeline(_ wav: Data, key: String, language: String, out: inout Out
     cr.httpMethod = "POST"
     cr.setValue(key, forHTTPHeaderField: "authorization")
     cr.setValue("application/json", forHTTPHeaderField: "content-type")
-    var job: [String: Any] = ["audio_url": audioURL, "speech_models": ["universal-2"],
-                              "language_code": language == "ru" ? "ru" : "uk"]
+    let code = ["uk", "en", "ru"].contains(language) ? language : "uk"
+    var job: [String: Any] = ["audio_url": audioURL, "speech_models": ["universal-2"], "language_code": code]
     // Підказку словника (keyterms_prompt) universal-2 приймає лише для англійської — на українській і російській
-    // це помилка 400. Словник однаково діє: заміни робляться після розпізнавання.
+    // це помилка 400. Для них словник однаково діє: заміни робляться після розпізнавання.
+    if code == "en" {
+        let terms = Vocabulary.load().terms
+        if !terms.isEmpty { job["keyterms_prompt"] = terms }
+    }
     let jobData = try JSONSerialization.data(withJSONObject: job)
     let c = try await send(cr, body: jobData, key: key)
     out.createMs = ms(since: t)

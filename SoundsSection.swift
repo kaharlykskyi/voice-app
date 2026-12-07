@@ -1,7 +1,8 @@
-// Вікно «Звуки»: кожен набір — рядок, як пресет у студійному синтезаторі. Чотири «пади» в рядку
-// (старт, стоп, помилка, скасування) — натиснув і почув; пад світиться, поки звучить.
+// Розділ «Звуки» вікна налаштувань: кожен набір — рядок, як пресет у студійному синтезаторі. Чотири «пади»
+// під назвою (старт, стоп, помилка, скасування) — натиснув і почув; пад світиться, поки звучить.
 // Клік по рядку — обрати набір (і одразу почути старт і стоп). Угорі — гучність.
-// Клавіші: ↑↓ — попередній/наступний набір (одразу звучить), пробіл — послухати ще раз, Esc — закрити.
+// Клавіші (їх ловить SettingsWindowController): ↑↓ — попередній/наступний набір (одразу звучить),
+// пробіл — послухати ще раз, Esc — закрити вікно.
 import AppKit
 import SwiftUI
 
@@ -57,69 +58,60 @@ final class SoundLab: ObservableObject {
     }
 }
 
-struct SoundsView: View {
+/// Розділ «Звуки» у вікні налаштувань: пояснення, гучність, список наборів і підказка клавіш.
+struct SoundsSection: View {
     @ObservedObject var lab: SoundLab
     var snapshot = false
-    var back: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.horizontal, 30)
-                .padding(.top, 46)
-                .padding(.bottom, 18)
+            Text(T("Натисни на звук, щоб послухати."))
+                .font(.system(size: 12.5))
+                .foregroundColor(Palette.ash.color)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 480, alignment: .leading)
+                .padding(.horizontal, 32)
+            volume
+                .padding(.horizontal, 32)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
             if snapshot {
                 Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .top) { list }
                     .clipped()
             } else {
-                ScrollView { list.padding(.bottom, 12) }
+                ScrollViewReader { proxy in
+                    ScrollView { list.padding(.bottom, 12) }
+                        .onChange(of: lab.selected) { s in
+                            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(s, anchor: nil) }
+                        }
+                }
             }
             keys
         }
-        .frame(minWidth: 780, minHeight: 560)
-        .background(StudioBackdrop(solid: snapshot))
-        .ignoresSafeArea(edges: .top)
-        .environment(\.colorScheme, .dark)
     }
 
-    private var header: some View {
-        HStack(alignment: .bottom, spacing: 20) {
-            VStack(alignment: .leading, spacing: 6) {
-                BackButton(action: back)                        // закрити вікно і повернутися в налаштування панелі
-                Text("Звуки")
-                    .font(.system(size: 30, weight: .semibold, design: .serif))
-                    .foregroundColor(Palette.paper.color)
-                    .padding(.top, 4)
-                Text("Натисни на звук, щоб почути його. Обраний набір звучить на початку й наприкінці диктовки, а також при помилці.")
-                    .font(.system(size: 12.5))
-                    .foregroundColor(Palette.ash.color)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 440, alignment: .leading)
-            }
-            Spacer(minLength: 10)
-            VStack(alignment: .trailing, spacing: 8) {
-                Text("Гучність").font(.system(size: 12, weight: .semibold)).foregroundColor(Palette.ash.color)
-                HStack(spacing: 10) {
-                    Image(systemName: "speaker.fill").font(.system(size: 11)).foregroundColor(Palette.ash.color)
-                    WarmSlider(value: Binding(get: { lab.volume }, set: { v in lab.volume = v; lab.onVolume(v) }),
-                               onEnd: { lab.onVolumeEnd() })
-                        .frame(width: 150)
-                    Text("\(Int((lab.volume * 100).rounded()))%")
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundColor(Palette.paper.color.opacity(0.85))
-                        .frame(width: 38, alignment: .trailing)
-                }
-            }
-            .padding(.bottom, 2)
+    private var volume: some View {
+        HStack(spacing: 10) {
+            Text(T("Гучність")).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Palette.paper.color.opacity(0.9))
+                .padding(.trailing, 4)
+            Image(systemName: "speaker.fill").font(.system(size: 11)).foregroundColor(Palette.ash.color)
+            WarmSlider(value: Binding(get: { lab.volume }, set: { v in lab.volume = v; lab.onVolume(v) }),
+                       onEnd: { lab.onVolumeEnd() })
+                .frame(width: 180)
+            Text("\(Int((lab.volume * 100).rounded()))%")
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundColor(Palette.paper.color.opacity(0.85))
+                .frame(width: 38, alignment: .trailing)
+            Spacer(minLength: 0)
         }
     }
 
     private var list: some View {
         VStack(spacing: 4) {
             ForEach(SoundSet.allCases, id: \.self) { s in
-                SetRow(set: s, lab: lab)
+                SetRow(set: s, lab: lab).id(s)
             }
         }
         .padding(.horizontal, 18)
@@ -127,14 +119,15 @@ struct SoundsView: View {
 
     private var keys: some View {
         HStack(spacing: 16) {
-            HStack(spacing: 7) { KeyCap(text: "↑↓"); Text("інший набір") }
-            HStack(spacing: 7) { KeyCap(text: "пробіл"); Text("послухати ще раз") }
-            HStack(spacing: 7) { KeyCap(text: "Esc"); Text("закрити") }
+            HStack(spacing: 7) { KeyCap(text: "↑↓"); Text(T("інший набір")) }
+            HStack(spacing: 7) { KeyCap(text: T("пробіл")); Text(T("послухати ще раз")) }
+            HStack(spacing: 7) { KeyCap(text: "Esc"); Text(T("закрити")) }
             Spacer(minLength: 0)
         }
         .font(.system(size: 11.5))
         .foregroundColor(Palette.ash.color)
-        .padding(.horizontal, 30)
+        .lineLimit(1)
+        .padding(.horizontal, 32)
         .padding(.vertical, 12)
         .overlay(alignment: .top) { Rectangle().fill(Palette.paper.color.opacity(0.06)).frame(height: 1) }
     }
@@ -148,18 +141,24 @@ private struct SetRow: View {
     private var selected: Bool { lab.selected == set }
 
     var body: some View {
-        HStack(spacing: 14) {
-            node
-            VStack(alignment: .leading, spacing: 3) {
-                Text(set.title)
-                    .font(.system(size: 17, weight: .semibold, design: .serif))
-                    .foregroundColor(Palette.paper.color)
-                Text(set.note)
-                    .font(.system(size: 12))
-                    .foregroundColor(Palette.ash.color)
-                    .lineLimit(2)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 12) {
+                node
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Text(T(set.title))
+                        .font(.system(size: 16, weight: .semibold, design: .serif))
+                        .foregroundColor(Palette.paper.color)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Text(T(set.note))
+                        .font(.system(size: 12))
+                        .foregroundColor(Palette.ash.color)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 8)
+                choose.frame(minWidth: 92, alignment: .trailing).fixedSize()
             }
-            Spacer(minLength: 10)
             if set != .off {
                 HStack(spacing: 6) {
                     ForEach(Cue.allCases, id: \.self) { c in
@@ -167,12 +166,11 @@ private struct SetRow: View {
                     }
                 }
                 .fixedSize()
-                .layoutPriority(1)
+                .padding(.leading, 26)
             }
-            choose.frame(width: 92, alignment: .trailing)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
         .background {
             if selected {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -202,12 +200,12 @@ private struct SetRow: View {
         if selected {
             HStack(spacing: 5) {
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
-                Text("Обрано").font(.system(size: 12.5, weight: .semibold))
+                Text(T("Обрано")).font(.system(size: 12.5, weight: .semibold))
             }
             .foregroundColor(Palette.amber.color)
         } else {
             Button { lab.choose(set) } label: {
-                Text("Обрати")
+                Text(T("Обрати"))
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundColor(Palette.paper.color.opacity(hover ? 1 : 0.8))
                     .padding(.horizontal, 14)
@@ -236,7 +234,7 @@ private struct Pad: View {
                 } else {
                     Image(systemName: "play.fill").font(.system(size: 8.5, weight: .bold)).frame(width: 10)
                 }
-                Text(cue.title).font(.system(size: 12, weight: .semibold))
+                Text(T(cue.title)).font(.system(size: 12, weight: .semibold))
             }
             .foregroundColor(playing ? Palette.smoke.color : Palette.paper.color.opacity(hover ? 1 : 0.82))
             .padding(.horizontal, 11)
@@ -251,7 +249,7 @@ private struct Pad: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Послухати: \(cue.title.lowercased())")
+        .help(T("Послухати: {0}", T(cue.title).lowercased()))
         .onHover { hover = $0 }
     }
 }
@@ -298,72 +296,5 @@ struct WarmSlider: View {
                 .onEnded { _ in onEnd() })
         }
         .frame(height: 20)
-    }
-}
-
-final class SoundsWindowController: NSObject, NSWindowDelegate {
-    private var window: NSWindow?
-    private var monitor: Any?
-    private let lab: SoundLab
-    var onBack: (() -> Void)?
-
-    init(lab: SoundLab) {
-        self.lab = lab
-        super.init()
-    }
-
-    var windowNumber: Int? { window?.windowNumber }
-
-    func show(activate: Bool = true) {
-        if window == nil { build() }
-        if activate {
-            NSApp.activate(ignoringOtherApps: true)
-            window?.makeKeyAndOrderFront(nil)
-        }
-        window?.orderFrontRegardless()
-    }
-
-    func close() { window?.close() }
-
-    private func build() {
-        let w = HistoryWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 760),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
-        w.title = "Voice — звуки"
-        w.titlebarAppearsTransparent = true
-        w.titleVisibility = .hidden
-        w.isMovableByWindowBackground = true
-        w.appearance = NSAppearance(named: .darkAqua)
-        w.minSize = NSSize(width: 780, height: 560)
-        w.isReleasedWhenClosed = false
-        w.delegate = self
-        let fx = NSVisualEffectView()
-        fx.material = .hudWindow
-        fx.blendingMode = .behindWindow
-        fx.state = .active
-        let h = NSHostingView(rootView: SoundsView(lab: lab, back: { [weak self] in self?.onBack?() }))
-        h.sizingOptions = [.minSize]
-        h.translatesAutoresizingMaskIntoConstraints = false
-        fx.addSubview(h)
-        NSLayoutConstraint.activate([
-            h.leadingAnchor.constraint(equalTo: fx.leadingAnchor),
-            h.trailingAnchor.constraint(equalTo: fx.trailingAnchor),
-            h.topAnchor.constraint(equalTo: fx.topAnchor),
-            h.bottomAnchor.constraint(equalTo: fx.bottomAnchor),
-        ])
-        w.contentView = fx
-        if !w.setFrameUsingName("VoiceSounds") { w.center() }
-        w.setFrameAutosaveName("VoiceSounds")
-        window = w
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, let w = self.window, w.isKeyWindow, e.window === w else { return e }
-            guard e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return e }
-            switch e.keyCode {
-            case 125: self.lab.step(1); return nil                     // ↓
-            case 126: self.lab.step(-1); return nil                    // ↑
-            case 49, 36, 76: self.lab.choose(self.lab.selected); return nil   // пробіл, Return
-            default: return e
-            }
-        }
     }
 }

@@ -1,5 +1,6 @@
 //! Спільні частини інтерфейсу — ті самі, що у Swift-версії: кнопки-капсули, клавіші-підказки, перемикач,
 //! логотип, крутилка, пульсуюча крапка, датчик кредитів. Малюються вручну, щоб виглядати так само, як на Mac.
+use crate::i18n::t;
 use crate::theme::{op, semibold, Palette};
 use egui::{
     pos2, vec2, Align2, Color32, CornerRadius, FontFamily, FontId, Id, Rect, Response, Sense, Shape, Stroke, StrokeKind,
@@ -119,6 +120,18 @@ pub fn primary_button(ui: &mut Ui, title: &str, key: Option<&str>, icon: &str, h
     r
 }
 
+/// Ширина головної (`primary`) чи другорядної кнопки — щоб вирішити, чи влізуть дві поруч.
+pub fn button_width(ui: &Ui, primary: bool, title: &str, key: Option<&str>, icon: &str, height: f32) -> f32 {
+    let small = height < 32.0;
+    let (fi, ft, fk, pad, gap) = if primary {
+        (font_icon_bold(if small { 12.0 } else { 13.0 }), font_semi(if small { 12.5 } else { 13.0 }), font_semi(if small { 10.0 } else { 10.5 }), if small { 13.0 } else { 16.0 }, if small { 7.0 } else { 8.0 })
+    } else {
+        (font_icon_bold(if small { 12.0 } else { 12.5 }), font(12.5), font_semi(10.0), if small { 12.0 } else { 14.0 }, 7.0)
+    };
+    let wk = key.map(|k| text_width(ui, k, &fk) + 8.0);
+    pad * 2.0 + text_width(ui, icon, &fi) + gap + text_width(ui, title, &ft) + wk.map(|k| gap + k).unwrap_or(0.0)
+}
+
 /// Кнопка для незворотних дій: червона капсула (видалити записи, видалити Voice).
 pub fn danger_button(ui: &mut Ui, title: &str, icon: &str, height: f32) -> Response {
     let fi = font_icon_bold(12.0);
@@ -184,7 +197,8 @@ pub fn back_button(ui: &mut Ui) -> Response {
     let fi = font_icon_bold(11.5);
     let ft = font_semi(12.5);
     let wi = text_width(ui, ph::CARET_LEFT, &fi);
-    let wt = text_width(ui, "Назад", &ft);
+    let back = t("Назад");
+    let wt = text_width(ui, back, &ft);
     let w = 8.0 + wi + 4.0 + wt + 10.0;
     let (rect, r) = ui.allocate_exact_size(vec2(w, 26.0), Sense::click());
     let h = hover_t(ui, &r);
@@ -192,8 +206,8 @@ pub fn back_button(ui: &mut Ui) -> Response {
     p.rect_filled(rect, CornerRadius::same(13), op(Palette::PAPER, 0.06 + 0.04 * h));
     let c = op(Palette::PAPER, 0.85 + 0.15 * h);
     p.text(pos2(rect.left() + 8.0, rect.center().y), Align2::LEFT_CENTER, ph::CARET_LEFT, fi, c);
-    p.text(pos2(rect.left() + 8.0 + wi + 4.0, rect.center().y), Align2::LEFT_CENTER, "Назад", ft, c);
-    r.on_hover_text("Назад")
+    p.text(pos2(rect.left() + 8.0 + wi + 4.0, rect.center().y), Align2::LEFT_CENTER, back, ft, c);
+    r.on_hover_text(back)
 }
 
 /// Вимикач (вийти з Voice): кружечок, на наведення червоніє.
@@ -204,7 +218,7 @@ pub fn quit_button(ui: &mut Ui) -> Response {
     p.circle_filled(rect.center(), 13.0, op(Palette::PAPER, 0.07 * h));
     let c = lerp_color(op(Palette::PAPER, 0.55), Palette::SIGNAL, h);
     p.text(rect.center(), Align2::CENTER_CENTER, ph::POWER, font_icon_bold(14.0), c);
-    r.on_hover_text("Вийти з Voice")
+    r.on_hover_text(t("Вийти з Voice"))
 }
 
 /// Клавіша-підказка: «Alt Alt», «Esc», «Ctrl+Alt+H».
@@ -221,6 +235,11 @@ pub fn keycap(ui: &mut Ui, text: &str) -> Response {
 
 /// Перемикач з кількох варіантів: бурштинова плашка перебігає під обраний. Повертає id нового вибору.
 pub fn segmented(ui: &mut Ui, id: &str, options: &[(&str, &str)], selected: &str) -> Option<String> {
+    segmented_click(ui, id, options, selected).filter(|s| s != selected)
+}
+
+/// Те саме, але повертає й клік по вже обраному (вигляд смужки: показати її ще раз).
+pub fn segmented_click(ui: &mut Ui, id: &str, options: &[(&str, &str)], selected: &str) -> Option<String> {
     let w = ui.available_width();
     let h = 30.0;
     let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
@@ -242,7 +261,7 @@ pub fn segmented(ui: &mut Ui, id: &str, options: &[(&str, &str)], selected: &str
         let on = *oid == selected;
         let color = if on { Palette::SMOKE } else { op(Palette::PAPER, if r.hovered() { 0.9 } else { 0.75 }) };
         p.text(cr.center(), Align2::CENTER_CENTER, *title, font_semi(12.0), color);
-        if r.clicked() && !on {
+        if r.clicked() {
             picked = Some(oid.to_string());
         }
     }
@@ -352,4 +371,106 @@ pub fn wrapped(ui: &Ui, text: &str, f: FontId, color: Color32, max_w: f32, rows:
     }
     job.wrap = egui::text::TextWrapping { max_width: max_w, max_rows: rows, break_anywhere: false, overflow_character: Some('…') };
     ui.painter().layout_job(job)
+}
+
+// MARK: - Поля, повзунок, підтвердження
+
+/// Поле для ключа: темна заокруглена рамка (бурштинова, коли в полі курсор) і текст крапками.
+/// `focus` — поставити в поле курсор. Повертає відповідь самого поля (Enter — `lost_focus` + Enter).
+pub fn secure_field(ui: &mut Ui, rect: Rect, text: &mut String, hint: &str, id: Id, focus: bool) -> Response {
+    let focused = ui.ctx().memory(|m| m.has_focus(id));
+    let p = ui.painter().clone();
+    p.rect_filled(rect, CornerRadius::same(9), op(Palette::SMOKE, 0.7));
+    let border = if focused { op(Palette::AMBER, 0.6) } else { op(Palette::PAPER, 0.1) };
+    p.rect_stroke(rect, CornerRadius::same(9), Stroke::new(1.0, border), StrokeKind::Inside);
+    let fe = font(13.0);
+    let eh = ui.fonts_mut(|f| f.row_height(&fe));
+    let cy = rect.center().y;
+    let er = Rect::from_min_max(pos2(rect.left() + 12.0, cy - eh / 2.0), pos2(rect.right() - 12.0, cy + eh / 2.0));
+    let mut cu = ui.new_child(egui::UiBuilder::new().max_rect(er).layout(egui::Layout::top_down(egui::Align::Min)));
+    cu.spacing_mut().interact_size.y = eh;
+    let edit = egui::TextEdit::singleline(text)
+        .id(id)
+        .password(true)
+        .frame(egui::Frame::NONE)
+        .font(fe)
+        .text_color(Palette::PAPER)
+        .hint_text(egui::RichText::new(hint).color(op(Palette::ASH, 0.8)))
+        .desired_width(er.width())
+        .margin(vec2(0.0, 0.0));
+    let resp = cu.add(edit);
+    if focus {
+        resp.request_focus();
+    }
+    resp
+}
+
+/// Повзунок у кольорах Voice: темний жолоб, розжарена нитка, світла кулька; `ticks` > 1 — поділки.
+/// Повертає відповідь і нове значення 0…1, поки повзунок тягнуть чи клікають.
+pub fn warm_track(ui: &mut Ui, rect: Rect, id: Id, value: f32, ticks: usize) -> (Response, Option<f32>) {
+    let resp = ui.interact(rect, id, Sense::click_and_drag());
+    let w = rect.width().max(1.0);
+    let mut picked = None;
+    if resp.is_pointer_button_down_on() || resp.clicked() {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            picked = Some(((pos.x - rect.left()) / w).clamp(0.0, 1.0));
+        }
+    }
+    let v = picked.unwrap_or(value).clamp(0.0, 1.0);
+    let cy = rect.center().y;
+    let track = Rect::from_min_max(pos2(rect.left(), cy - 2.0), pos2(rect.right(), cy + 2.0));
+    ui.painter().rect_filled(track, CornerRadius::same(2), op(Palette::PAPER, 0.1));
+    if ticks > 1 {
+        for i in 0..ticks {
+            let x = rect.left() + w * i as f32 / (ticks - 1) as f32;
+            ui.painter().rect_filled(
+                Rect::from_center_size(pos2(x, cy + 8.0), vec2(1.0, 4.0)),
+                CornerRadius::ZERO,
+                op(Palette::PAPER, 0.18),
+            );
+        }
+    }
+    let fw = (w * v).max(4.0);
+    let fill = Rect::from_min_size(track.min, vec2(fw, 4.0));
+    gradient_rect(ui, fill, 2.0, "volume", &[Palette::EMBER, Palette::AMBER, Palette::FILAMENT], true);
+    let kc = pos2(rect.left() + w * v, cy);
+    glow(ui, Rect::from_center_size(kc + vec2(0.0, 1.0), vec2(14.0, 14.0)), 7.0, op(Color32::BLACK, 0.4), 6.0, Vec2::ZERO);
+    ui.painter().circle_filled(kc, 7.0, Palette::PAPER);
+    if resp.hovered() || resp.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    (resp, picked)
+}
+
+/// Підтвердження незворотної дії: пояснення червоним і дві кнопки. Some(true) — так, Some(false) — скасувати.
+pub fn confirm_row(ui: &mut Ui, text: &str, yes: &str) -> Option<bool> {
+    let w = ui.available_width();
+    let g = wrapped(ui, text, font(12.0), Palette::SIGNAL, w, 5, 0.0);
+    let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
+    ui.painter().galley(r.min, g, Palette::SIGNAL);
+    ui.add_space(10.0);
+    let mut answer = None;
+    ui.horizontal(|ui| {
+        if danger_button(ui, yes, ph::TRASH, 30.0).clicked() {
+            answer = Some(true);
+        }
+        ui.add_space(8.0);
+        if ghost_button(ui, t("Скасувати"), ph::X, None, 30.0).clicked() {
+            answer = Some(false);
+        }
+    });
+    answer
+}
+
+/// Головна кнопка, поки триває перевірка: та сама капсула, приглушена, з крутилкою замість значка; не натискається.
+pub fn primary_button_busy(ui: &mut Ui, title: &str, height: f32) -> Response {
+    let ft = font_semi(13.0);
+    let (pad, gap) = (16.0, 8.0);
+    let wt = text_width(ui, title, &ft);
+    let (rect, r) = ui.allocate_exact_size(vec2(pad * 2.0 + 12.0 + gap + wt, height), Sense::hover());
+    let radius = height / 2.0;
+    gradient_rect(ui, rect, radius, "primary-busy", &[op(Palette::FILAMENT, 0.55), op(Palette::AMBER, 0.55)], false);
+    spinner(ui, pos2(rect.left() + pad + 6.0, rect.center().y), 11.0, Palette::SMOKE);
+    ui.painter().text(pos2(rect.left() + pad + 12.0 + gap, rect.center().y), Align2::LEFT_CENTER, title, ft, Palette::SMOKE);
+    r
 }

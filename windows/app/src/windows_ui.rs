@@ -1,16 +1,16 @@
-//! Вікна «Історія» і «Звуки»: малювання — ui::history, ui::sounds; тут — зв'язок із програмою
-//! (прослуховування записів, повтор, копіювання, вибір звуків, «‹ Назад» у панель).
+//! Вікна «Історія», «Налаштування» і першого запуску: малювання — ui::history, ui::settings, ui::onboarding;
+//! тут — зв'язок із програмою (прослуховування записів, повтор, копіювання, «‹ Назад» у панель).
 use crate::audio::Playback;
 use crate::controller::Controller;
 use crate::gui::GuiWindow;
+use crate::i18n::t;
 use crate::ui::history::{self, HistoryAction, HistoryState, PlaybackInfo, Waveforms};
-use crate::ui::sounds::{self, SoundsAction, SoundsState};
+use crate::ui::{onboarding, settings};
 
 /// Що вікна просять у оболонки.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
     BackFromHistory,
-    BackFromSounds,
 }
 
 pub struct WindowsUi {
@@ -18,18 +18,11 @@ pub struct WindowsUi {
     history: HistoryState,
     waves: Waveforms,
     playback: Playback,
-    sounds: Option<SoundsState>,
 }
 
 impl Default for WindowsUi {
     fn default() -> Self {
-        WindowsUi {
-            requests: Vec::new(),
-            history: HistoryState::default(),
-            waves: Waveforms::new(),
-            playback: Playback::default(),
-            sounds: None,
-        }
+        WindowsUi { requests: Vec::new(), history: HistoryState::default(), waves: Waveforms::new(), playback: Playback::default() }
     }
 }
 
@@ -52,10 +45,6 @@ impl WindowsUi {
         self.history.playing_id = None;
     }
 
-    pub fn sounds_opened(&mut self, ctl: &Controller) {
-        self.sounds = Some(SoundsState::new(&ctl.settings.sound_set, ctl.settings.sound_volume));
-    }
-
     pub fn paint_history(&mut self, w: &mut GuiWindow, ctl: &mut Controller) {
         // дограло до кінця — кнопка знову «грати»
         if self.history.playing_id.is_some() && !self.playback.playing() {
@@ -76,7 +65,7 @@ impl WindowsUi {
                 HistoryAction::Copy(id) => {
                     if let Some(e) = ctl.store.entry(&id).cloned() {
                         ctl.copy(&e);
-                        self.history.flash("Скопійовано");
+                        self.history.flash(t("Скопійовано"));
                     }
                 }
                 HistoryAction::Retry(id) => {
@@ -113,37 +102,24 @@ impl WindowsUi {
         ctl.refresh();
     }
 
-    pub fn paint_sounds(&mut self, w: &mut GuiWindow, ctl: &mut Controller) {
-        let st = self.sounds.get_or_insert_with(|| SoundsState::new(&ctl.settings.sound_set, ctl.settings.sound_volume));
+    pub fn paint_settings(&mut self, w: &mut GuiWindow, ctl: &mut Controller) {
         let mut out = Vec::new();
+        let m = &mut ctl.prefs;
         w.paint(|ui| {
-            sounds::sounds_keys(ui.ctx(), st, &mut out);
-            sounds::sounds_ui(ui, st, false, &mut out);
+            settings::settings_keys(ui.ctx(), m, &mut out);
+            settings::settings_ui(ui, m, &mut out);
         });
         for a in out {
-            match a {
-                SoundsAction::Audition(set, cue) => {
-                    let secs = ctl.sounds.audition(set, cue);
-                    if secs > 0.0 {
-                        st.sounding(set, cue, secs);
-                    }
-                }
-                SoundsAction::Choose(set) => {
-                    if set != ctl.settings.sound_set {
-                        ctl.settings.sound_set = set.into();
-                        ctl.settings.save();
-                        ctl.sounds.use_set(set);
-                        voice_core::vlog!("звуки: {}", crate::model::sound_set(set).title);
-                    }
-                }
-                SoundsAction::Volume(v) => ctl.sounds.volume = v,
-                SoundsAction::VolumeEnd => {
-                    ctl.settings.sound_volume = ctl.sounds.volume;
-                    ctl.settings.save();
-                }
-                SoundsAction::Back => self.requests.push(Request::BackFromSounds),
-            }
+            ctl.settings_action(a);
         }
-        ctl.refresh();
+    }
+
+    pub fn paint_onboarding(&mut self, w: &mut GuiWindow, ctl: &mut Controller) {
+        let mut out = Vec::new();
+        let m = &mut ctl.onboarding;
+        w.paint(|ui| onboarding::onboarding_ui(ui, m, &mut out));
+        for a in out {
+            ctl.onboarding_action(a);
+        }
     }
 }

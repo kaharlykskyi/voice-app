@@ -1,8 +1,10 @@
-// Voice у смужці меню: клавіші, запис → AssemblyAI → вставка, історія, захист записів, звуки.
+// Voice у смужці меню: клавіші, запис → AssemblyAI → вставка, історія, захист записів, звуки, налаштування.
 //
 // Захист записів: звук пишеться на диск із першої секунди; кожна диктовка одразу потрапляє в історію.
 // Не розпізналось — запис лишається з кнопкою «Спробувати ще», а коли повернеться інтернет, Voice
 // повторить сам. Впала програма посеред запису — при наступному запуску запис полагодиться і чекатиме в історії.
+// Записи не ростуть без краю: понад ліміт (типово 300 МБ) найстаріші видаляються самі (AudioCleanup.swift).
+// Без ключа AssemblyAI Voice на старті показує вікно першого ключа (Onboarding.swift) і нічого іншого не робить.
 import AppKit
 import AVFoundation
 import ApplicationServices
@@ -13,7 +15,6 @@ import SwiftUI
 let maxRecordingSeconds: Double = 600
 let minRecordingSeconds: Double = 0.3
 let warmEverySeconds: Double = 25
-let keepAudioDays: Double = 14        // звук вдалих диктовок старших за це видаляється (текст лишається)
 let autoRetryLimit = 3
 
 enum Phase: String { case idle, recording, transcribing }
@@ -34,7 +35,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var bar: BarController!
     private var history: HistoryWindowController!
     private var soundLab: SoundLab!
-    private var soundsWindow: SoundsWindowController!
+    private let settingsModel = SettingsModel()
+    private var settingsWindow: SettingsWindowController!
+    private var onboarding: OnboardingWindowController?
     private var item: NSStatusItem!
     private let menu = NSMenu()                      // старе системне меню — лише на правий клік, про запас
     private let menuModel = MenuModel()
@@ -66,13 +69,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for d in [dataDir, audioDir, home + "/Library/Logs"] {
             try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
         }
+        L10n.shared.use(settings.uiLanguage)
         axTrusted = AXIsProcessTrusted()
         mic = micStatus()
         lastGoodKey = lastGoodKeyTail()
         log("старт: pid \(getpid())\(noPrompts ? " (--no-prompts)" : ""); універсальний доступ: \(axTrusted ? "так" : "ні"); мікрофон: \(mic); клавіша: \(trigger.title)")
         store.load()
         recoverInterrupted()
-        pruneOldAudio()
+        autoCleanAudio()
         sounds = Sounds(set: SoundSet(rawValue: settings.soundSet) ?? .ticks, volume: settings.soundVolume)
         soundLab = SoundLab(selected: sounds.set, volume: settings.soundVolume)
         soundLab.audition = { [weak self] s, c in self?.sounds.audition(s, c) ?? 0 }
@@ -84,13 +88,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.settings.save()
             if self.sounds.set != .off { self.soundLab.play(self.sounds.set, .start) }
         }
-        soundsWindow = SoundsWindowController(lab: soundLab)
+        settingsModel.audioLimitMb = settings.audioLimitMb
+        settingsWindow = SettingsWindowController(model: settingsModel, lab: soundLab, actions: settingsActions())
         bar = BarController()
         bar.model.style = BarStyle(rawValue: settings.style) ?? .wave
         history = HistoryWindowController(store: store, ui: historyUI, actions: historyActions(),
                                           triggerTitle: { [weak self] in self?.trigger.title ?? TriggerKey.anyOption.title })
         history.onClose = { [weak self] in self?.stopPlayback() }
-        soundsWindow.onBack = { [weak self] in self?.backToPanel(from: { $0.soundsWindow.close() }, page: .settings) }
         playback.onEnd = { [weak self] in self?.historyUI.playingId = nil }
         buildMenu()
         installEditMenu()
@@ -109,14 +113,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         checkPermissions()
         startNetworkMonitor()
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.retryPending() }
-        // мінімальне налаштування: ключа ще немає — одразу показати панель, де його вставити
+        // ключа ще немає — без нього нічого не працює: вікно першого ключа
         if !noPrompts && loadKeys().isEmpty {
-            log("ключа AssemblyAI немає — показую панель")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                guard let self, self.phase == .idle, !self.menuPanel.isOpen else { return }
-                self.prepareMenuModel()
-                self.menuPanel.open()
-            }
+            log("ключа AssemblyAI немає — показую вікно першого ключа")
+            showOnboarding()
         }
     }
 
@@ -184,12 +184,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let micOK = mic == "authorized"
         if m.micOK != micOK { m.micOK = micOK }
         if m.trigger != trigger { m.trigger = trigger }
-        if m.style != bar.model.style { m.style = bar.model.style }
-        if m.soundTitle != sounds.set.title { m.soundTitle = sounds.set.title }
         if m.credit != settings.credit { m.credit = settings.credit }
-        if m.language != settings.language { m.language = settings.language }
         let tail = loadKeys().first.map(keyTail)
         if m.keyTail != tail { m.keyTail = tail }
+        let s = settingsModel
+        if s.keyTail != tail { s.keyTail = tail }
+        if s.trigger != trigger { s.trigger = trigger }
+        if s.language != settings.language { s.language = settings.language }
+        if s.uiLanguage != settings.uiLanguage { s.uiLanguage = settings.uiLanguage }
+        if s.style != bar.model.style { s.style = bar.model.style }
     }
 
     private func writeState() {
@@ -212,6 +215,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Клавіші
 
     private func handle(_ a: KeyAction) {
+        // вікно першого ключа відкрите — без ключа нічого не працює
+        if let o = onboarding, o.isOpen {
+            if case .start = a {
+                bar.show(.message(icon: "key.fill", tint: .warning, title: T("Спершу встав ключ AssemblyAI"), detail: nil), hideAfter: 2.5)
+            }
+            return
+        }
         switch a {
         case .start: if phase == .idle { startRecording() }
         case .stop: if phase == .recording { stopRecording() }
@@ -230,7 +240,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard mic == "authorized" else {
             log("запис не почато: мікрофон \(mic)")
             sounds.play(.error)
-            bar.show(.message(icon: "mic.slash.fill", tint: .warning, title: "Немає дозволу на мікрофон", detail: nil), hideAfter: 3)
+            bar.show(.message(icon: "mic.slash.fill", tint: .warning, title: T("Немає доступу до мікрофона"), detail: nil), hideAfter: 3)
             refresh()
             return
         }
@@ -238,8 +248,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !loadKeys().isEmpty else {
             log("запис не почато: немає ключа AssemblyAI")
             sounds.play(.error)
-            bar.show(.message(icon: "key.fill", tint: .warning, title: "Не налаштовано ключ AssemblyAI",
-                              detail: "встав його в панелі Voice"), hideAfter: 3.5)
+            bar.show(.message(icon: "key.fill", tint: .warning, title: T("Немає ключа AssemblyAI"),
+                              detail: T("встав його в налаштуваннях")), hideAfter: 3.5)
             refresh()
             return
         }
@@ -249,9 +259,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let file = audioDir + "/" + id + ".wav"
         sounds.play(.start)
         let keyList = loadKeys()
-        // Dictation (звук на сервер уже під час запису) знає російську, але не українську — українська йде файлом після «стоп»
-        let streaming = !keyList.isEmpty && settings.language == "ru"
-        let session = streaming ? LiveDictation(key: keyList[startIndex(keyList, lastGood: lastGoodKey)]) : nil
+        // Dictation (звук на сервер уже під час запису) знає англійську й російську, але не українську —
+        // українська йде файлом після «стоп»
+        let streaming = !keyList.isEmpty && settings.language != "uk"
+        let session = streaming ? LiveDictation(key: keyList[startIndex(keyList, lastGood: lastGoodKey)], language: settings.language) : nil
         recorder.setChunkSink(session.map { s in { s.feed($0) } })
         do {
             try recorder.start(file: file)
@@ -261,7 +272,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             log("помилка мікрофона: \(error)")
             try? FileManager.default.removeItem(atPath: file)
             sounds.play(.error)
-            bar.show(.message(icon: "mic.slash.fill", tint: .warning, title: "Мікрофон не запустився", detail: nil), hideAfter: 3)
+            bar.show(.message(icon: "mic.slash.fill", tint: .warning, title: T("Мікрофон не запустився"), detail: nil), hideAfter: 3)
             return
         }
         session?.start()
@@ -340,8 +351,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 e.error = nil
             }
             sounds.play(.cancel)
-            bar.show(.message(icon: "ear", tint: .neutral, title: "Нічого не почув", detail: nil), hideAfter: 1.6)
+            bar.show(.message(icon: "ear", tint: .neutral, title: T("Нічого не почув"), detail: nil), hideAfter: 1.6)
             log("стан: idle — тиша (\(ua1(audioS)) с запису, голосу \(ua1(vad.voiced())) с), не відправляю")
+            autoCleanAudio()
             refresh()
             return
         }
@@ -360,15 +372,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Не вдалося й так — файлом через /v2/transcript, як було від початку (там і перебір ключів).
     private func recognize(_ wav: Data, audioS: Double, live: LiveDictation?, done: @escaping (Outcome) -> Void) {
         let keyList = loadKeys()
-        guard !keyList.isEmpty, settings.language == "ru" else { return runTranscription(wav, done: done) }
+        let language = live?.language ?? settings.language
+        guard !keyList.isEmpty, language != "uk" else { return runTranscription(wav, language: language, done: done) }
         let key = live?.key ?? keyList[startIndex(keyList, lastGood: lastGoodKey)]
         let got = { (text: String) in done(Outcome(text: tidyText(text), keyTail: keyTail(key), engine: .dictation)) }
         let whole = { [weak self] in
-            dictate(wav, key: key, timeout: dictationDeadline(audioS)) { text, why in
+            dictate(wav, key: key, language: language, timeout: dictationDeadline(audioS)) { text, why in
                 DispatchQueue.main.async {
                     if let text { return got(text) }
                     log("Dictation: \(why ?? "невідомо") — розпізнаю файлом")
-                    self?.runTranscription(wav, done: done)
+                    self?.runTranscription(wav, language: language, done: done)
                 }
             }
         }
@@ -389,10 +402,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func runTranscription(_ wav: Data, done: @escaping (Outcome) -> Void) {
+    private func runTranscription(_ wav: Data, language: String, done: @escaping (Outcome) -> Void) {
         let keyList = loadKeys()
         let start = startIndex(keyList, lastGood: lastGoodKey)
-        let language = settings.language
         Task.detached {
             let out = await transcribe(wav, keys: keyList, startAt: start, language: language, note: { log($0) })
             DispatchQueue.main.async { done(out) }
@@ -413,8 +425,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let kept = audioS >= minRecordingSeconds
         if kept { store.update(id) { $0.status = .cancelled; $0.audioS = audioS } } else { discard(id) }
         sounds.play(.cancel)
-        bar.show(.message(icon: "xmark", tint: .neutral, title: "Скасовано", detail: kept ? "запис в історії" : nil), hideAfter: 1.1)
+        bar.show(.message(icon: "xmark", tint: .neutral, title: T("Скасовано"), detail: kept ? T("запис в історії") : nil), hideAfter: 1.1)
         log("стан: idle — запис скасовано")
+        autoCleanAudio()
         refresh()
     }
 
@@ -435,7 +448,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let f = out.failure ?? .failed("невідомо")
             phase = .idle
             sounds.play(.error)
-            bar.show(.message(icon: "exclamationmark.triangle.fill", tint: .warning, title: f.reason, detail: "запис збережено"), hideAfter: 3.5)
+            bar.show(.message(icon: "exclamationmark.triangle.fill", tint: .warning, title: T(f.reason), detail: T("запис збережено")), hideAfter: 3.5)
             log("стан: idle — помилка: \(f.reason) (\(f.detail))")
             store.update(id) { e in
                 e.status = .failed
@@ -446,6 +459,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 e.transcriptId = out.transcriptId
                 e.engine = engine.rawValue
             }
+            autoCleanAudio()
             refresh()
             return
         }
@@ -456,7 +470,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if text.isEmpty {
             phase = .idle
             sounds.play(.cancel)
-            bar.show(.message(icon: "ear", tint: .neutral, title: "Нічого не почув", detail: nil), hideAfter: 2)
+            bar.show(.message(icon: "ear", tint: .neutral, title: T("Нічого не почув"), detail: nil), hideAfter: 2)
             store.update(id) { e in
                 e.status = .empty
                 e.text = ""
@@ -468,6 +482,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 e.costUsd = (e.costUsd ?? 0) + fileCost
             }
             log("стан: idle — порожній текст (\(ua1(audioS)) с звуку, \(total) мс, \(engine.title))")
+            autoCleanAudio()
             refresh()
             return
         }
@@ -476,9 +491,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.phase = .idle
             let front = NSWorkspace.shared.frontmostApplication
             if pasted {
-                self.bar.show(.done(wordsText(wordCount(text))), hideAfter: 1.3)
+                self.bar.show(.done(wordsLabel(wordCount(text))), hideAfter: 1.3)
             } else {
-                self.bar.show(.message(icon: "doc.on.clipboard", tint: .accent, title: "Текст у буфері", detail: "встав ⌘V"), hideAfter: 3)
+                self.bar.show(.message(icon: "doc.on.clipboard", tint: .accent, title: T("Текст у буфері"), detail: T("встав ⌘V")), hideAfter: 3)
             }
             self.store.update(id) { e in
                 e.status = pasted ? .pasted : .copied
@@ -495,6 +510,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             log("стан: idle — \(pasted ? "вставлено" : "лише в буфері") (\(ua1(audioS)) с звуку, \(total) мс, \(engine.title), ключ …\(out.keyTail ?? "?"))")
+            self.autoCleanAudio()
             self.refresh()
         }
     }
@@ -583,23 +599,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func pasteLast() {
         guard let text = store.lastWithText?.text else {
-            if phase == .idle { bar.show(.message(icon: "tray", tint: .neutral, title: "Історія ще порожня", detail: nil), hideAfter: 1.5) }
+            if phase == .idle { bar.show(.message(icon: "tray", tint: .neutral, title: T("Історія ще порожня"), detail: nil), hideAfter: 1.5) }
             return
         }
         deliver(text) { [weak self] pasted in
             guard let self, !pasted, self.phase == .idle else { return }
-            self.bar.show(.message(icon: "doc.on.clipboard", tint: .accent, title: "Текст у буфері", detail: "встав ⌘V"), hideAfter: 2.5)
+            self.bar.show(.message(icon: "doc.on.clipboard", tint: .accent, title: T("Текст у буфері"), detail: T("встав ⌘V")), hideAfter: 2.5)
         }
     }
 
     private func copyLast() {
         guard let e = store.lastWithText else {
-            if phase == .idle { bar.show(.message(icon: "tray", tint: .neutral, title: "Історія ще порожня", detail: nil), hideAfter: 1.5) }
+            if phase == .idle { bar.show(.message(icon: "tray", tint: .neutral, title: T("Історія ще порожня"), detail: nil), hideAfter: 1.5) }
             return
         }
         copy(e)
         if phase == .idle {
-            bar.show(.message(icon: "checkmark", tint: .accent, title: "Скопійовано", detail: snippet(e.text, 26)), hideAfter: 1.5)
+            bar.show(.message(icon: "checkmark", tint: .accent, title: T("Скопійовано"), detail: snippet(e.text, 26)), hideAfter: 1.5)
         }
     }
 
@@ -608,7 +624,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(t, forType: .string)
-        historyUI.flash("Скопійовано")
+        historyUI.flash(T("Скопійовано"))
     }
 
     // MARK: - Повтор невдалих
@@ -635,6 +651,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 log("повтор не вдався: \(fl.reason) (\(fl.detail))")
                 if !auto { self.sounds.play(.error) }
+                self.autoCleanAudio()
                 return
             }
             if let k = out.keyTail { self.lastGoodKey = k }
@@ -657,12 +674,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 e.costUsd = (e.costUsd ?? 0) + out.engine.cost(e.audioS)
             }
             log("повтор вдався: \(id) (\(text.isEmpty ? "тиша" : "\(wordCount(text)) слів"))")
+            self.autoCleanAudio()
             guard !text.isEmpty, let fresh = self.store.entry(id) else { return }
             if !auto {
                 self.copy(fresh)
             } else if self.phase == .idle {
-                self.bar.show(.message(icon: "arrow.clockwise", tint: .success, title: "Розпізнав збережений запис",
-                                       detail: "він в історії"), hideAfter: 2.5)
+                self.bar.show(.message(icon: "arrow.clockwise", tint: .success, title: T("Розпізнав збережений запис"),
+                                       detail: T("він в історії")), hideAfter: 2.5)
             }
         }
     }
@@ -693,7 +711,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pathMonitor = m
     }
 
-    // MARK: - Старт: полагодити обірване, прибрати старий звук
+    // MARK: - Старт: полагодити обірване; ліміт записів
 
     private func recoverInterrupted() {
         for e in store.entries where e.busy {
@@ -718,17 +736,35 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func pruneOldAudio() {
-        let cutoff = Date().addingTimeInterval(-keepAudioDays * 86400)
-        let done: Set<EntryStatus> = [.pasted, .copied, .ready, .empty, .cancelled, .discarded]
-        var n = 0
-        for e in store.entries where done.contains(e.status) && e.ts < cutoff {
-            guard let f = e.audioFile else { continue }
-            try? FileManager.default.removeItem(atPath: f)
-            store.update(e.id) { $0.audioFile = nil }
-            n += 1
+    /// Записи займають більше за ліміт — видалити найстаріші до 80 % ліміту (див. AudioCleanup.swift).
+    /// Не чіпає диктовку, що записується, розпізнається, повторюється чи грає. Ліміт 0 — нічого не видаляє.
+    private func autoCleanAudio() {
+        guard settings.audioLimitMb > 0 else { return }
+        let files = listAudioFiles()
+        var keep = historyUI.retrying
+        if let c = current { keep.insert(c) }
+        if let p = historyUI.playingId { keep.insert(p) }
+        let owners = store.entries.compactMap { e in
+            e.audioFile.map { AudioOwner(id: e.id, file: ($0 as NSString).lastPathComponent, ts: e.ts,
+                                         failed: e.status == .failed, busy: e.busy) }
         }
-        if n > 0 { log("прибрано звук \(n) старих диктовок (текст лишився)") }
+        let plan = audioCleanupPlan(files: files, owners: owners, keep: keep,
+                                    limitBytes: Int64(settings.audioLimitMb) * 1_048_576)
+        guard !plan.isEmpty else { return }
+        let fm = FileManager.default
+        var gone: Set<String> = []
+        var freed: Int64 = 0
+        for f in plan where (try? fm.removeItem(atPath: f.path)) != nil {
+            gone.insert(f.name)
+            freed += f.bytes
+        }
+        for e in store.entries {
+            guard let f = e.audioFile, gone.contains((f as NSString).lastPathComponent) else { continue }
+            store.update(e.id) { $0.audioFile = nil }
+        }
+        let mb = { (b: Int64) in ua1(Double(b) / 1_048_576) }
+        log("автоочищення: видалено \(gone.count) записів (\(mb(freed)) МБ), лишилось \(mb(audioUsage(files).bytes - freed)) МБ")
+        updateAudioUsage()
     }
 
     // MARK: - Вікно історії
@@ -788,7 +824,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.bar.show(.transcribing)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
                     guard let self, self.phase == .idle else { return }
-                    self.bar.show(.done(wordsText(12)), hideAfter: 1.2)
+                    self.bar.show(.done(wordsLabel(12)), hideAfter: 1.2)
                 }
             }
         }
@@ -825,6 +861,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Клік по значку — панель Voice; правий клік (або з Control) — старе системне меню.
     @objc private func statusClicked(_ sender: Any?) {
+        // без ключа нічого не працює — показати вікно першого ключа
+        if let o = onboarding, o.isOpen { o.show(); return }
         let ev = NSApp.currentEvent
         if ev?.type == .rightMouseDown || ev?.modifierFlags.contains(.control) == true {
             menuPanel.close(animated: false)
@@ -837,40 +875,30 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuPanel.toggle()
     }
 
-    /// Свіже для панелі: автозапуск, словник, скільки займає звук.
-    private func prepareMenuModel() {
-        menuModel.login = SMAppService.mainApp.status
-        menuModel.vocabularySize = Vocabulary.load().terms.count
-        let u = audioUsage()
-        menuModel.audioBytes = u.bytes
-        menuModel.audioFiles = u.files
-    }
+    /// Свіже для панелі перед показом.
+    private func prepareMenuModel() { syncMenuModel() }
 
-    /// Скільки місця займає звук диктовок.
-    private func audioUsage() -> (bytes: Int64, files: Int) {
-        let fm = FileManager.default
-        let names = (try? fm.contentsOfDirectory(atPath: audioDir)) ?? []
-        var bytes: Int64 = 0, files = 0
-        for n in names {
-            if let s = (try? fm.attributesOfItem(atPath: audioDir + "/" + n))?[.size] as? NSNumber {
-                bytes += s.int64Value
-                files += 1
-            }
-        }
-        return (bytes, files)
+    /// Скільки займають записи — у розділ «Записи» вікна налаштувань (лише коли воно відкрите).
+    private func updateAudioUsage(force: Bool = false) {
+        guard force || settingsWindow?.isOpen == true else { return }
+        let u = audioUsage(listAudioFiles())
+        if settingsModel.audioBytes != u.bytes { settingsModel.audioBytes = u.bytes }
+        if settingsModel.audioFiles != u.files { settingsModel.audioFiles = u.files }
     }
 
     /// Видалити звук усіх диктовок, крім тієї, що саме записується чи розпізнається. Текст лишається в історії.
     private func deleteAudio() {
         menuPanel.close(animated: false)
         NSApp.activate(ignoringOtherApps: true)
-        let u = audioUsage()
+        let u = audioUsage(listAudioFiles())
+        guard u.files > 0 else { return }
         let a = NSAlert()
         a.alertStyle = .warning
-        a.messageText = "Видалити звук \(u.files) \(uaPlural(u.files, "диктовки", "диктовок", "диктовок")) (\(fileSize(u.bytes)))?"
-        a.informativeText = "Текст лишиться в історії, а прослухати чи розпізнати їх ще раз уже не вийде."
-        a.addButton(withTitle: "Видалити записи")
-        a.addButton(withTitle: "Скасувати")
+        a.messageText = T("Видалити всі записи?")
+        a.informativeText = T("Текст лишиться в історії.")
+        a.addButton(withTitle: T("Видалити"))
+        a.addButton(withTitle: T("Скасувати"))
+        a.buttons.first?.hasDestructiveAction = true
         guard a.runModal() == .alertFirstButtonReturn else { return }
         let busy = Set(store.entries.filter { $0.busy }.compactMap { $0.audioFile })
         let fm = FileManager.default
@@ -882,8 +910,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if (try? fm.removeItem(atPath: p)) != nil { bytes += size; files += 1 }
         }
         for e in store.entries where e.audioFile != nil && !e.hasAudio { store.update(e.id) { $0.audioFile = nil } }
-        log("видалено звук \(files) диктовок (\(fileSize(bytes)))")
-        bar.show(.message(icon: "checkmark", tint: .accent, title: "Записи видалено", detail: "звільнено \(fileSize(bytes))"), hideAfter: 2.5)
+        log("видалено звук \(files) диктовок (\(fileSize(bytes, forLog: true)))")
+        bar.show(.message(icon: "checkmark", tint: .accent, title: T("Записи видалено"), detail: T("звільнено {0}", fileSize(bytes))), hideAfter: 2.5)
+        updateAudioUsage()
         refresh()
     }
 
@@ -894,10 +923,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
         a.alertStyle = .critical
-        a.messageText = "Видалити Voice повністю?"
-        a.informativeText = "Програму, історію диктовок, записи, ключ AssemblyAI, словник і налаштування буде стерто з цього Мака. Це не скасувати."
-        a.addButton(withTitle: "Видалити все")
-        a.addButton(withTitle: "Скасувати")
+        a.messageText = T("Видалити Voice і всі дані?")
+        a.informativeText = T("Це не скасувати.")
+        a.addButton(withTitle: T("Видалити все"))
+        a.addButton(withTitle: T("Скасувати"))
         a.buttons.first?.hasDestructiveAction = true
         guard a.runModal() == .alertFirstButtonReturn else { return }
         log("видаляю Voice повністю")
@@ -943,7 +972,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.menuPanel.close(animated: false)
             self.deliver(t) { [weak self] pasted in
                 guard let self, !pasted, self.phase == .idle else { return }
-                self.bar.show(.message(icon: "doc.on.clipboard", tint: .accent, title: "Текст у буфері", detail: "встав ⌘V"), hideAfter: 2.5)
+                self.bar.show(.message(icon: "doc.on.clipboard", tint: .accent, title: T("Текст у буфері"), detail: T("встав ⌘V")), hideAfter: 2.5)
             }
         }
         a.retry = { [weak self] e in self?.retry(e.id, auto: false) }
@@ -956,31 +985,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             self.history.show()
         }
-        a.setTrigger = { [weak self] k in self?.applyTrigger(k.id) }
-        a.setLanguage = { [weak self] l in self?.applyLanguage(l) }
-        a.setStyle = { [weak self] s in self?.applyStyle(s) }
+        a.openSettings = { [weak self] in self?.openSettings(nil) }
         a.openDashboard = { [weak self] in
             self?.menuPanel.close(animated: false)
             if let u = URL(string: "https://www.assemblyai.com/dashboard/home") { NSWorkspace.shared.open(u) }
         }
         a.checkCredit = { [weak self] in self?.askCredit() }
-        a.setLaunchAtLogin = { [weak self] on in self?.applyLaunchAtLogin(on) }
-        a.openVocabulary = { [weak self] in
-            self?.menuPanel.close(animated: false)
-            ensureVocabularyFile()
-            NSWorkspace.shared.open(URL(fileURLWithPath: vocabularyPath))
-        }
-        a.deleteAudio = { [weak self] in self?.deleteAudio() }
-        a.uninstall = { [weak self] in self?.uninstall() }
-        a.openSounds = { [weak self] in
-            self?.menuPanel.close(animated: false)
-            self?.soundsWindow.show()
-        }
         a.openPermissions = { [weak self] in
             self?.menuPanel.close(animated: false)
             self?.openPermissions()
         }
-        a.setKey = { [weak self] in self?.askKey() }
+        a.setKey = { [weak self] in self?.openSettings(.dictation) }
         a.getKey = { [weak self] in
             self?.menuPanel.close(animated: false)
             self?.openKeysPage()
@@ -1009,21 +1024,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         status.isEnabled = false
         menu.addItem(status)
         if !axTrusted || mic != "authorized" {
-            menu.addItem(action("Відкрити налаштування дозволів", #selector(openPermissions)))
+            menu.addItem(action(T("Відкрити налаштування"), #selector(openPermissions)))
         }
         menu.addItem(.separator())
 
-        menu.addItem(action("Налаштування…", #selector(openSettings)))
-        menu.addItem(action("Історія диктовок…", #selector(openHistory), key: "h"))
+        menu.addItem(action(T("Налаштування…"), #selector(openSettingsMenu)))
+        menu.addItem(action(T("Історія диктовок…"), #selector(openHistory), key: "h"))
         let last = store.lastWithText != nil
-        menu.addItem(action("Вставити останнє", #selector(pasteLastMenu), key: "v", enabled: last))
-        menu.addItem(action("Скопіювати останнє", #selector(copyLastMenu), key: "c", enabled: last))
-        if phase == .recording { menu.addItem(action("Скасувати запис (Esc)", #selector(cancelRecording))) }
+        menu.addItem(action(T("Вставити останнє"), #selector(pasteLastMenu), key: "v", enabled: last))
+        menu.addItem(action(T("Скопіювати останнє"), #selector(copyLastMenu), key: "c", enabled: last))
+        if phase == .recording { menu.addItem(action(T("Скасувати запис (Esc)"), #selector(cancelRecording))) }
 
         let recent = store.entries.filter { $0.hasText && $0.status != .discarded }.prefix(5)
         if !recent.isEmpty {
             menu.addItem(.separator())
-            let head = NSMenuItem(title: "Останні — клік копіює", action: nil, keyEquivalent: "")
+            let head = NSMenuItem(title: T("Останні, клік копіює"), action: nil, keyEquivalent: "")
             head.isEnabled = false
             menu.addItem(head)
             for e in recent {
@@ -1037,40 +1052,40 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let keyMenu = NSMenu()
         for k in TriggerKey.all {
-            let i = action(k.menuTitle, #selector(setTrigger(_:)))
+            let i = action(T(k.menuTitle), #selector(setTrigger(_:)))
             i.representedObject = k.id
             i.state = k.id == trigger.id ? .on : .off
             keyMenu.addItem(i)
         }
-        let keyItem = NSMenuItem(title: "Клавіша: двічі \(trigger.title)", action: nil, keyEquivalent: "")
+        let keyItem = NSMenuItem(title: T("Клавіша: двічі {0}", T(trigger.title)), action: nil, keyEquivalent: "")
         keyItem.submenu = keyMenu
         menu.addItem(keyItem)
 
         let styleMenu = NSMenu()
         for s in BarStyle.allCases {
-            let i = action(s.title, #selector(setStyle(_:)))
+            let i = action(T(s.title), #selector(setStyle(_:)))
             i.representedObject = s.rawValue
             i.state = s == bar.model.style ? .on : .off
             styleMenu.addItem(i)
         }
         styleMenu.addItem(.separator())
-        styleMenu.addItem(action("Показати", #selector(showStyle), enabled: phase == .idle))
-        let styleItem = NSMenuItem(title: "Вигляд смужки: \(bar.model.style.title)", action: nil, keyEquivalent: "")
+        styleMenu.addItem(action(T("Показати"), #selector(showStyle), enabled: phase == .idle))
+        let styleItem = NSMenuItem(title: T("Вигляд смужки: {0}", T(bar.model.style.title)), action: nil, keyEquivalent: "")
         styleItem.submenu = styleMenu
         menu.addItem(styleItem)
 
-        menu.addItem(action("Звуки: \(sounds.set.title)…", #selector(openSounds)))
+        menu.addItem(action(T("Звуки: {0}…", T(sounds.set.title)), #selector(openSounds)))
         menu.addItem(.separator())
-        menu.addItem(action("Вийти з Voice", #selector(quit)))
+        menu.addItem(action(T("Вийти з Voice"), #selector(quit)))
     }
 
     private func statusText() -> String {
-        if !axTrusted { return "Потрібен дозвіл: Універсальний доступ" }
-        if mic != "authorized" { return "Потрібен дозвіл: Мікрофон" }
+        if !axTrusted { return T("Потрібен дозвіл: Універсальний доступ") }
+        if mic != "authorized" { return T("Потрібен дозвіл: Мікрофон") }
         switch phase {
-        case .recording: return "Запис… \(trigger.title) — зупинити, Esc — скасувати"
-        case .transcribing: return "Розпізнаю…"
-        case .idle: return "Готовий · двічі \(trigger.title) — диктувати"
+        case .recording: return T("Запис… {0} зупиняє, Esc скасовує", T(trigger.title))
+        case .transcribing: return T("Розпізнаю…")
+        case .idle: return T("Готовий · двічі {0}, щоб диктувати", T(trigger.title))
         }
     }
 
@@ -1091,14 +1106,27 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openHistory() { history.show() }
 
-    /// Правий клік → «Налаштування…»: панель одразу на сторінці налаштувань.
-    @objc private func openSettings() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.prepareMenuModel()
-            self.menuModel.page = .settings
-            if !self.menuPanel.isOpen { self.menuPanel.open() }
+    /// Правий клік → «Налаштування…».
+    @objc private func openSettingsMenu() {
+        DispatchQueue.main.async { [weak self] in self?.openSettings(nil) }
+    }
+
+    /// Вікно налаштувань (на розділі `section`, якщо задано): свіжі словник, автозапуск, записи;
+    /// ключ AssemblyAI з буфера — одразу в поле.
+    private func openSettings(_ section: SettingsSection?) {
+        menuPanel.close(animated: false)
+        if let o = onboarding, o.isOpen { o.show(); return }
+        let m = settingsModel
+        if !settingsWindow.isOpen { m.keyCheck = .none }
+        syncMenuModel()
+        m.vocabularySize = Vocabulary.load().terms.count
+        m.login = SMAppService.mainApp.status
+        updateAudioUsage(force: true)
+        if m.keyInput.isEmpty {
+            let clip = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if looksLikeKey(clip) && keyTail(clip) != loadKeys().first.map(keyTail) { m.keyInput = clip }
         }
+        settingsWindow.show(section)
     }
     @objc private func pasteLastMenu() { pasteLast() }
     @objc private func copyLastMenu() { copyLast() }
@@ -1106,7 +1134,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func copyRecent(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let e = store.entry(id) else { return }
         copy(e)
-        if phase == .idle { bar.show(.message(icon: "checkmark", tint: .accent, title: "Скопійовано", detail: snippet(e.text, 26)), hideAfter: 1.5) }
+        if phase == .idle { bar.show(.message(icon: "checkmark", tint: .accent, title: T("Скопійовано"), detail: snippet(e.text, 26)), hideAfter: 1.5) }
     }
 
     @objc private func setTrigger(_ sender: NSMenuItem) {
@@ -1140,41 +1168,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func openKeysPage() {
-        if let u = URL(string: "https://www.assemblyai.com/dashboard/api-keys") { NSWorkspace.shared.open(u) }
+        if let u = URL(string: assemblyKeysURL) { NSWorkspace.shared.open(u) }
     }
 
-    /// Вставити ключ AssemblyAI. Якщо ключ уже в буфері — поле заповнене ним. Після збереження — перевірка в AssemblyAI.
-    private func askKey() {
-        menuPanel.close(animated: false)
-        NSApp.activate(ignoringOtherApps: true)
-        let a = NSAlert()
-        let had = loadKeys().first.map(keyTail)
-        a.messageText = had == nil ? "Ключ AssemblyAI" : "Новий ключ AssemblyAI"
-        let f = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        f.placeholderString = "Встав ключ (⌘V)"
-        let clip = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let fromClipboard = looksLikeKey(clip) && keyTail(clip) != had
-        if fromClipboard { f.stringValue = clip }
-        a.informativeText = (fromClipboard ? "Ключ із буфера вже вставлено (…\(keyTail(clip))). " : "")
-            + "Ключ видають на assemblyai.com → API Keys. Він зберігається лише на цьому Маку."
-            + (had.map { "\nЗараз: …\($0)" } ?? "")
-        a.accessoryView = f
-        a.addButton(withTitle: "Зберегти")
-        a.addButton(withTitle: "Скасувати")
-        a.addButton(withTitle: "Отримати ключ")
-        a.window.initialFirstResponder = f
-        let r = a.runModal()
-        if r == .alertThirdButtonReturn { openKeysPage(); return }
-        guard r == .alertFirstButtonReturn else { return }
-        let key = f.stringValue.components(separatedBy: .whitespacesAndNewlines).joined()
-        guard !key.isEmpty else { return }
+    /// «Зберегти» у вікні налаштувань: ключ — першим у keys.txt, далі перевірка в AssemblyAI;
+    /// відповідь — під полем ключа.
+    private func saveKey(_ key: String) {
         saveKeyFirst(key)
         lastGoodKey = keyTail(key)
         log("ключ AssemblyAI збережено (…\(keyTail(key)))")
+        settingsModel.keyInput = ""
+        settingsModel.keyCheck = .checking
         refresh()
-        if phase == .idle {
-            bar.show(.message(icon: "key.fill", tint: .neutral, title: "Перевіряю ключ…", detail: nil), hideAfter: 8)
-        }
         let report: (Bool?) -> Void = { [weak self] ok in self?.keyChecked(key, ok) }
         Task.detached {
             let ok = await checkKey(key)
@@ -1184,22 +1189,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func keyChecked(_ key: String, _ ok: Bool?) {
         log("перевірка ключа …\(keyTail(key)): \(ok.map { $0 ? "працює" : "не прийнято" } ?? "не з'ясовано")")
-        guard phase == .idle else { return }
+        // поки перевіряли, могли зберегти інший ключ — відповідь лише про поточний
+        guard loadKeys().first == key else { return }
         switch ok {
-        case true?:
-            bar.show(.message(icon: "checkmark", tint: .success, title: "Ключ працює", detail: "можна диктувати"), hideAfter: 2.5)
-        case false?:
-            sounds.play(.error)
-            bar.show(.message(icon: "exclamationmark.triangle.fill", tint: .warning, title: "AssemblyAI не прийняв ключ",
-                              detail: "перевір і встав ще раз"), hideAfter: 4)
-        case nil:
-            bar.show(.message(icon: "wifi.slash", tint: .neutral, title: "Ключ збережено",
-                              detail: "перевірю під час диктовки"), hideAfter: 3)
+        case true?: settingsModel.keyCheck = .works
+        case false?: settingsModel.keyCheck = .rejected
+        case nil: settingsModel.keyCheck = .unknown
         }
     }
 
     private func applyLanguage(_ id: String) {
-        guard id != settings.language, id == "uk" || id == "ru" else { return }
+        guard id != settings.language, Settings.languages.contains(id) else { return }
         settings.language = id
         settings.save()
         log("мова диктовки: \(id)")
@@ -1211,13 +1211,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuPanel.close(animated: false)
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "Залишок у кабінеті AssemblyAI"
-        a.informativeText = "Перепиши число з кабінету, наприклад 49,72. Далі Voice рахуватиме від нього."
+        a.messageText = T("Залишок у кабінеті AssemblyAI")
+        a.informativeText = T("Перепиши число з кабінету, наприклад 49,72.")
         let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-        f.stringValue = String(format: "%.2f", UsageStats(store.entries, credit: settings.credit).left).replacingOccurrences(of: ".", with: ",")
+        let left = String(format: "%.2f", UsageStats(store.entries, credit: settings.credit).left)
+        f.stringValue = L10n.shared.lang == .en ? left : left.replacingOccurrences(of: ".", with: ",")
         a.accessoryView = f
-        a.addButton(withTitle: "Зберегти")
-        a.addButton(withTitle: "Скасувати")
+        a.addButton(withTitle: T("Зберегти"))
+        a.addButton(withTitle: T("Скасувати"))
         a.window.initialFirstResponder = f
         guard a.runModal() == .alertFirstButtonReturn, let v = parseUsd(f.stringValue) else { return }
         settings.credit = CreditCheck(usd: v, at: Date())
@@ -1234,7 +1235,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             log("автозапуск: \(error.localizedDescription)")
         }
-        menuModel.login = app.status
+        settingsModel.login = app.status
         log("автозапуск: \(on ? "увімкнено" : "вимкнено") (\(app.status.rawValue))")
         if on && app.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
     }
@@ -1253,8 +1254,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showStyle() { previewBar() }
 
-    /// Вікно «Звуки»: послухати всі набори й обрати.
-    @objc private func openSounds() { soundsWindow.show() }
+    /// «Звуки» — вікно налаштувань на розділі звуків: послухати всі набори й обрати.
+    @objc private func openSounds() {
+        DispatchQueue.main.async { [weak self] in self?.openSettings(.sounds) }
+    }
 
     private func applySoundSet(_ s: SoundSet) {
         guard s != sounds.set else { return }
@@ -1263,6 +1266,107 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sounds.use(s)
         log("звуки: \(s.title)")
         refresh()
+    }
+
+    /// Мова інтерфейсу: одразу всі вікна, панель, смужка, меню.
+    private func applyUILanguage(_ id: String) {
+        guard id != settings.uiLanguage, Settings.languages.contains(id) else { return }
+        settings.uiLanguage = id
+        settings.save()
+        L10n.shared.use(id)
+        settingsWindow.retitle()
+        log("мова інтерфейсу: \(id)")
+        refresh()
+    }
+
+    /// Новий ліміт записів (повзунок відпущено). Менший, ніж був, — одразу прибрати зайве.
+    private func applyAudioLimit(_ mb: Int) {
+        let old = settings.audioLimitMb
+        guard mb != old else { return }
+        settings.audioLimitMb = mb
+        settings.save()
+        log("ліміт записів: \(mb == 0 ? "без обмежень" : "\(mb) МБ")")
+        if mb > 0 && (old == 0 || mb < old) { autoCleanAudio() }
+        updateAudioUsage()
+    }
+
+    private func settingsActions() -> SettingsActions {
+        var a = SettingsActions()
+        a.saveKey = { [weak self] k in self?.saveKey(k) }
+        a.getKey = { [weak self] in self?.openKeysPage() }
+        a.setLanguage = { [weak self] l in self?.applyLanguage(l) }
+        a.setTrigger = { [weak self] k in self?.applyTrigger(k.id) }
+        a.openVocabulary = {
+            ensureVocabularyFile()
+            NSWorkspace.shared.open(URL(fileURLWithPath: vocabularyPath))
+        }
+        a.setUILanguage = { [weak self] l in self?.applyUILanguage(l) }
+        a.setStyle = { [weak self] s in self?.applyStyle(s) }
+        a.setAudioLimit = { [weak self] mb in self?.applyAudioLimit(mb) }
+        a.deleteAudio = { [weak self] in self?.deleteAudio() }
+        a.setLaunchAtLogin = { [weak self] on in self?.applyLaunchAtLogin(on) }
+        a.uninstall = { [weak self] in self?.uninstall() }
+        a.sectionShown = { [weak self] s in
+            guard let self else { return }
+            if s == .records { self.updateAudioUsage() }
+            if s == .dictation { self.settingsModel.vocabularySize = Vocabulary.load().terms.count }
+            if s == .system { self.settingsModel.login = SMAppService.mainApp.status }
+        }
+        return a
+    }
+
+    // MARK: - Перший ключ
+
+    private func showOnboarding() {
+        var a = OnboardingActions()
+        a.check = { [weak self] k in self?.onboardingCheck(k) }
+        a.openSignup = { if let u = URL(string: assemblySignupURL) { NSWorkspace.shared.open(u) } }
+        a.openKeys = { [weak self] in self?.openKeysPage() }
+        a.quit = { [weak self] in self?.quit() }
+        let o = OnboardingWindowController(actions: a)
+        o.onCancel = { [weak self] in
+            log("вікно першого ключа закрито — виходжу")
+            self?.quit()
+        }
+        onboarding = o
+        o.show()
+    }
+
+    /// «Перевірити й почати»: лише ключ, який AssemblyAI прийняв, — зберегти й почати.
+    private func onboardingCheck(_ key: String) {
+        guard let o = onboarding else { return }
+        o.model.error = nil
+        o.model.checking = true
+        let report: (Bool?) -> Void = { [weak self] ok in self?.onboardingChecked(key, ok) }
+        Task.detached {
+            let ok = await checkKey(key)
+            DispatchQueue.main.async { report(ok) }
+        }
+    }
+
+    private func onboardingChecked(_ key: String, _ ok: Bool?) {
+        guard let o = onboarding else { return }
+        o.model.checking = false
+        log("перевірка першого ключа …\(keyTail(key)): \(ok.map { $0 ? "працює" : "не прийнято" } ?? "немає зв'язку")")
+        switch ok {
+        case true?:
+            saveKeyFirst(key)
+            lastGoodKey = keyTail(key)
+            log("ключ AssemblyAI збережено (…\(keyTail(key)))")
+            o.finish()
+            onboarding = nil
+            refresh()
+            bar.show(.message(icon: "checkmark", tint: .success, title: T("Ключ працює"), detail: T("можна диктувати")), hideAfter: 2.5)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self, self.phase == .idle, !self.menuPanel.isOpen else { return }
+                self.prepareMenuModel()
+                self.menuPanel.open()
+            }
+        case false?:
+            o.model.error = OnboardingModel.rejectedText
+        case nil:
+            o.model.error = OnboardingModel.offlineText
+        }
     }
 
     /// Вихід (з меню або від kill): запис, що йде, закривається як слід і лишається в історії.

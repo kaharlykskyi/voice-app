@@ -104,6 +104,8 @@ else
 fi
 cp Info.plist "$BUILT/Contents/Info.plist"
 cp AppIcon.icns "$BUILT/Contents/Resources/AppIcon.icns"
+# тексти інтерфейсу англійською й російською (спільна таблиця з Windows-версією)
+cp i18n/strings.json "$BUILT/Contents/Resources/strings.json"
 
 # --- Підпис -----------------------------------------------------------------------------
 # macOS прив'язує дозволи (Мікрофон, Універсальний доступ) до підпису. З ad-hoc кожне перезбирання
@@ -209,7 +211,7 @@ if [[ ! -s "$KEYS" ]]; then
       ( umask 077; print -r -- "$KEY" > "$KEYS" )
       echo "ключ збережено в $KEYS (…${KEY[-6,-1]})"
     else
-      echo "без ключа панель Voice покаже «Не налаштовано ключ AssemblyAI» і дасть його вставити (або допиши в $KEYS)"
+      echo "без ключа Voice на старті покаже вікно, де його вставити (або допиши в $KEYS)"
     fi
   else
     echo "УВАГА: немає $KEYS — допиши туди ключ AssemblyAI (по одному в рядку)." >&2

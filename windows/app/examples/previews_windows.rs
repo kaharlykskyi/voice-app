@@ -1,11 +1,15 @@
-//! Перевірка вигляду вікон «Історія» і «Звуки» без вікон → PNG (як `Voice --png` у Mac-версії).
+//! Перевірка вигляду вікон «Історія», «Налаштування» (усі розділи) і першого запуску без вікон → PNG
+//! (як `Voice --png` у Mac-версії), українською, англійською й російською (суфікси «_en», «_ru»).
 //!   VOICE_DATA_DIR="$HOME/Library/Application Support/Voice" cargo run -p voice --example previews_windows -- <тека>
 //! Диктовки — справжні з history.jsonl у VOICE_DATA_DIR (лише читання) плюс кілька станів для показу:
 //! нерозпізнана, та, що розпізнається, і скасована. Якщо історії немає — набір-приклад.
 use egui_kittest::Harness;
-use voice::model::{Cue, TriggerKey};
+use voice::i18n::{set_lang, Lang};
+use voice::model::{BarStyle, Cue, TriggerKey};
 use voice::ui::history::{history_ui, HistoryState, PlaybackInfo, Waveforms};
-use voice::ui::sounds::{sounds_ui, SoundsState};
+use voice::ui::onboarding::{onboarding_ui, OnboardingError, OnboardingModel};
+use voice::ui::settings::{settings_ui, Section, SettingsModel};
+use voice::ui::sounds::{sound_list, SoundsState};
 use voice_core::history::{Entry, EntryStatus, HistoryStore};
 
 fn demo_entries() -> Vec<Entry> {
@@ -79,6 +83,37 @@ fn history(dir: &str, name: &str, store: &HistoryStore, waves: &Waveforms, size:
     });
 }
 
+fn settings_model(section: Section) -> SettingsModel {
+    let mut m = SettingsModel::default();
+    m.section = section;
+    m.key_tail = Some("9f3c1a".into());
+    m.trigger = TriggerKey::RIGHT_ALT;
+    m.style = BarStyle::Wave;
+    m.vocabulary_size = 24;
+    m.audio_bytes = 161_480_000;
+    m.audio_files = 312;
+    m.login = true;
+    m.snapshot = true;
+    m.sounds = SoundsState::new("ticks", 0.15);
+    m.sounds.playing = Some(("glass", Cue::Start));
+    m.sounds.playing_until = f64::MAX;
+    m
+}
+
+fn settings_png(dir: &str, name: &str, size: egui::Vec2, mut m: SettingsModel) {
+    harness_png(dir, name, size, move |ui| {
+        let mut out = Vec::new();
+        settings_ui(ui, &mut m, &mut out);
+    });
+}
+
+fn onboarding_png(dir: &str, name: &str, mut m: OnboardingModel) {
+    harness_png(dir, name, voice::ui::onboarding::WINDOW_SIZE, move |ui| {
+        let mut out = Vec::new();
+        onboarding_ui(ui, &mut m, &mut out);
+    });
+}
+
 fn main() {
     let dir = std::env::args().nth(1).unwrap_or_else(|| "previews".into());
     std::fs::create_dir_all(&dir).unwrap();
@@ -87,26 +122,59 @@ fn main() {
     shown.preview(demo_entries());
     let waves = Waveforms::new();
     waves.preload(&shown.entries);
-    let size = egui::vec2(940.0, 640.0);
-    let first_text = shown.entries.iter().find(|e| e.has_text()).map(|e| e.id.clone());
-    history(&dir, "history.png", &shown, &waves, size, |st| {
-        st.select(first_text.clone());
-        st.toast = Some("Скопійовано".into());
-    });
-    history(&dir, "history_failed.png", &shown, &waves, size, |st| st.select(Some("demo-failed".into())));
-
-    // «Звуки»: обрано «Тихі клацання», у «Кришталевих» світиться пад «Старт» (без справжнього звуку)
-    let mut st = SoundsState::new("ticks", 0.15);
-    st.playing = Some(("glass", Cue::Start));
-    st.playing_until = f64::MAX;
-    harness_png(&dir, "sounds.png", egui::vec2(860.0, 760.0), move |ui| {
-        let mut out = Vec::new();
-        sounds_ui(ui, &mut st, true, &mut out);
-    });
-
     let mut empty = HistoryStore::default();
     empty.preview(Vec::new());
-    history(&dir, "history_empty.png", &empty, &Waveforms::new(), egui::vec2(940.0, 560.0), |_| {});
+    let size = egui::vec2(940.0, 640.0);
+    let first_text = shown.entries.iter().find(|e| e.has_text()).map(|e| e.id.clone());
+    let settings_size = voice::ui::settings::WINDOW_SIZE;
+    for lang in Lang::ALL {
+        set_lang(lang);
+        let sfx = if lang == Lang::Uk { String::new() } else { format!("_{}", lang.id()) };
+        history(&dir, &format!("history{sfx}.png"), &shown, &waves, size, |st| {
+            st.select(first_text.clone());
+            st.toast = Some(voice::i18n::t("Скопійовано").into());
+        });
+        history(&dir, &format!("history_failed{sfx}.png"), &shown, &waves, size, |st| st.select(Some("demo-failed".into())));
+        history(&dir, &format!("history_empty{sfx}.png"), &empty, &Waveforms::new(), egui::vec2(940.0, 560.0), |_| {});
+
+        // «Налаштування»: кожен розділ у вікні звичайного розміру
+        for section in Section::ALL {
+            settings_png(&dir, &format!("settings_{}{sfx}.png", section.id()), settings_size, settings_model(section));
+        }
+        // і найменшого, і з тим, що з'являється після дій
+        let mut m = settings_model(Section::Dictation);
+        m.key_tail = None;
+        m.key_input = "0123456789abcdef0123456789abcdef".into();
+        m.key_note = Some(voice::ui::settings::KeyNote::Rejected);
+        m.language = "en".into();
+        settings_png(&dir, &format!("settings_dictation_nokey{sfx}.png"), voice::ui::settings::MIN_SIZE, m);
+        let mut m = settings_model(Section::Recordings);
+        m.confirm = Some(voice::ui::settings::Confirm::DeleteAudio);
+        m.audio_limit_mb = 0;
+        settings_png(&dir, &format!("settings_recordings_confirm{sfx}.png"), voice::ui::settings::MIN_SIZE, m);
+        let mut m = settings_model(Section::System);
+        m.confirm = Some(voice::ui::settings::Confirm::Uninstall);
+        settings_png(&dir, &format!("settings_system_confirm{sfx}.png"), voice::ui::settings::MIN_SIZE, m);
+
+        // перший запуск: порожньо; ключ вставлено й перевіряється; ключ не прийнято
+        onboarding_png(&dir, &format!("onboarding{sfx}.png"), OnboardingModel { snapshot: true, ..Default::default() });
+        onboarding_png(
+            &dir,
+            &format!("onboarding_checking{sfx}.png"),
+            OnboardingModel { snapshot: true, checking: true, key_input: "0123456789abcdef0123456789abcdef".into(), ..Default::default() },
+        );
+        onboarding_png(
+            &dir,
+            &format!("onboarding_rejected{sfx}.png"),
+            OnboardingModel {
+                snapshot: true,
+                key_input: "0123456789abcdef0123456789abcdef".into(),
+                error: Some(OnboardingError::Rejected),
+                ..Default::default()
+            },
+        );
+    }
+    set_lang(Lang::Uk);
 
     if std::env::args().any(|a| a == "--live") {
         live_checks(&dir, &shown);
@@ -208,9 +276,9 @@ fn live_checks(dir: &str, store: &HistoryStore) {
     img.save(format!("{dir}/history_live.png")).expect("save");
     println!("{dir}/history_live.png");
 
-    // «Звуки»: ↓ — наступний набір (старт, за 0,75 с стоп), Enter — ще раз; клік по паду
+    // «Звуки» (розділ налаштувань): ↓ — наступний набір (старт, за 0,75 с стоп), Enter — ще раз
     let mut h = Harness::builder()
-        .with_size(egui::vec2(860.0, 760.0))
+        .with_size(egui::vec2(560.0, 900.0))
         .with_pixels_per_point(2.0)
         .wgpu()
         .build_ui_state(
@@ -220,10 +288,7 @@ fn live_checks(dir: &str, store: &HistoryStore) {
                     voice::theme::install_style(ui.ctx());
                 }
                 voice::ui::sounds::sounds_keys(ui.ctx(), &mut s.0, &mut s.1);
-                let full = ui.ctx().content_rect();
-                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(full));
-                child.set_clip_rect(full);
-                sounds_ui(&mut child, &mut s.0, false, &mut s.1);
+                sound_list(ui, &mut s.0, false, &mut s.1);
             },
             (SoundsState::new("warm", 0.8), Vec::new()),
         );
@@ -233,13 +298,6 @@ fn live_checks(dir: &str, store: &HistoryStore) {
     std::thread::sleep(std::time::Duration::from_millis(800));
     h.run_steps(2);
     println!("sounds ↓ (+0.8 s): selected={} actions={:?}", h.state().0.selected, h.state().1);
-    h.state_mut().1.clear();
-    // пад «Помилка» в першому рядку і повзунок гучності
-    click(&h, egui::pos2(575.0, 203.0));
-    h.run_steps(2);
-    click(&h, egui::pos2(708.0, 142.0));
-    h.run_steps(2);
-    println!("pad + slider: playing={:?} volume={:.2} actions={:?}", h.state().0.playing, h.state().0.volume, h.state().1);
     let img = h.render().expect("render");
     img.save(format!("{dir}/sounds_live.png")).expect("save");
     println!("{dir}/sounds_live.png");

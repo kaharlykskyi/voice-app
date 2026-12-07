@@ -1,5 +1,6 @@
 //! settings.json — ті самі поля, що на Mac. Типові значення — ті, з якими Voice відшліфовано:
-//! двічі правий Alt (на Mac — Option), смужка «Хвиля», звуки «Тихі клацання» на 15 %, мова диктовки — українська.
+//! двічі правий Alt (на Mac — Option), смужка «Хвиля», звуки «Тихі клацання» на 15 %, мова диктовки й інтерфейсу —
+//! українська, звук диктовок — до 300 МБ. Невідомі значення — типові.
 use crate::time::{iso, parse_iso, Stamp};
 use serde_json::{json, Value};
 
@@ -20,10 +21,19 @@ pub struct Settings {
     pub sound_set: String,
     /// 0…1
     pub sound_volume: f64,
-    /// мова диктовки: "uk" — українська (типово), "ru" — російська
+    /// мова диктовки: "uk" — українська (типово), "en" — англійська, "ru" — російська
     pub language: String,
+    /// мова інтерфейсу: "uk" (типово) | "en" | "ru"
+    pub ui_language: String,
+    /// скільки місця може займати звук диктовок, МБ (двійкові); 0 — без обмежень
+    pub audio_limit_mb: u32,
     pub credit: Option<CreditCheck>,
 }
+
+/// Мови, які знає Voice (і для диктовки, і для інтерфейсу).
+pub const LANGUAGES: [&str; 3] = ["uk", "en", "ru"];
+/// Типовий ліміт звуку диктовок, МБ.
+pub const DEFAULT_AUDIO_LIMIT_MB: u32 = 300;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -33,6 +43,8 @@ impl Default for Settings {
             sound_set: "ticks".into(),
             sound_volume: 0.15,
             language: "uk".into(),
+            ui_language: "uk".into(),
+            audio_limit_mb: DEFAULT_AUDIO_LIMIT_MB,
             credit: None,
         }
     }
@@ -40,9 +52,16 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load() -> Settings {
+        let Ok(d) = std::fs::read(crate::paths::settings_path()) else { return Settings::default() };
+        match serde_json::from_slice::<Value>(&d) {
+            Ok(o) => Settings::from_json(&o),
+            Err(_) => Settings::default(),
+        }
+    }
+
+    /// Налаштування з JSON settings.json; чого немає чи що невідоме — типове.
+    pub fn from_json(o: &Value) -> Settings {
         let mut s = Settings::default();
-        let Ok(d) = std::fs::read(crate::paths::settings_path()) else { return s };
-        let Ok(o) = serde_json::from_slice::<Value>(&d) else { return s };
         if let Some(v) = o["trigger"].as_str() {
             s.trigger = v.into();
         }
@@ -54,8 +73,14 @@ impl Settings {
         } else if o["sounds"].as_bool() == Some(false) {
             s.sound_set = "off".into();
         }
-        if let Some(v) = o["language"].as_str().filter(|v| *v == "uk" || *v == "ru") {
+        if let Some(v) = o["language"].as_str().filter(|v| LANGUAGES.contains(v)) {
             s.language = v.into();
+        }
+        if let Some(v) = o["ui_language"].as_str().filter(|v| LANGUAGES.contains(v)) {
+            s.ui_language = v.into();
+        }
+        if let Some(v) = o["audio_limit_mb"].as_u64().and_then(|v| u32::try_from(v).ok()) {
+            s.audio_limit_mb = v;
         }
         if let Some(v) = o["sound_volume"].as_f64() {
             s.sound_volume = v.clamp(0.0, 1.0);
@@ -73,11 +98,30 @@ impl Settings {
             "sound_set": self.sound_set,
             "sound_volume": (self.sound_volume * 100.0).round() / 100.0,
             "language": self.language,
+            "ui_language": self.ui_language,
+            "audio_limit_mb": self.audio_limit_mb,
             "credit_usd": self.credit.as_ref().map(|c| (c.usd * 100.0).round() / 100.0),
             "credit_at": self.credit.as_ref().map(|c| iso(&c.at)),
         });
         let text = serde_json::to_string_pretty(&v).unwrap_or_default() + "\n";
         crate::paths::ensure_dirs();
         let _ = crate::paths::write_atomic(&crate::paths::settings_path(), text.as_bytes());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_keys_and_defaults() {
+        let d = Settings::from_json(&json!({}));
+        assert_eq!((d.language.as_str(), d.ui_language.as_str(), d.audio_limit_mb), ("uk", "uk", 300));
+        let s = Settings::from_json(&json!({"language": "en", "ui_language": "ru", "audio_limit_mb": 0}));
+        assert_eq!((s.language.as_str(), s.ui_language.as_str(), s.audio_limit_mb), ("en", "ru", 0));
+        let s = Settings::from_json(&json!({"language": "de", "ui_language": 5, "audio_limit_mb": -100}));
+        assert_eq!((s.language.as_str(), s.ui_language.as_str(), s.audio_limit_mb), ("uk", "uk", 300));
+        let s = Settings::from_json(&json!({"audio_limit_mb": "big"}));
+        assert_eq!(s.audio_limit_mb, 300);
     }
 }

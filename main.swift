@@ -4,7 +4,8 @@
 //   Voice --no-prompts         — те саме без запитів дозволів (лише для перевірки збірки)
 //   Voice --transcribe <wav>   — розпізнати файл тим самим кодом, надрукувати один рядок JSON
 //   Voice --dictate <wav>      — Dictation, як під час диктовки: файл іде в реальному часі, як із мікрофона
-//   Voice --png <тека>         — смужка в усіх станах і вікно історії → PNG (без екрана)
+//   Voice --png <тека>         — смужка, панель, вікна історії, налаштувань і першого ключа → PNG (без екрана),
+//                                українською в теці, англійською й російською — у підтеках en/ і ru/
 //   Voice --demo <тека>        — показати смужку й вікно наживо і зняти кадри (для перевірки)
 //   Voice --iconset <тека>     — значок програми в усіх розмірах (для iconutil → AppIcon.icns)
 import AppKit
@@ -67,7 +68,8 @@ func runDictate(_ path: String, key override: String?) -> Never {
     }
     let audioS = wavSeconds(wav) ?? 0
     let vocab = Vocabulary.load()
-    let live = LiveDictation(key: key)
+    let language = Settings.load().language == "en" ? "en" : "ru"      // української Dictation не знає
+    let live = LiveDictation(key: key, language: language)
     live.start()
     Thread.detachNewThread {
         let pcm = wav.subdata(in: 44..<wav.count)
@@ -86,7 +88,7 @@ func runDictate(_ path: String, key override: String?) -> Never {
         }
         live.finish(timeout: 6) { text, why in
             if text != nil { return report(text, nil, "під час запису") }
-            dictate(wav, key: key, timeout: dictationDeadline(audioS)) { text, why2 in
+            dictate(wav, key: key, language: language, timeout: dictationDeadline(audioS)) { text, why2 in
                 report(text, text == nil ? why2 : why, "цілим файлом")
             }
         }

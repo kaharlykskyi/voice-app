@@ -1,7 +1,7 @@
 //! Перевірка розпізнавання на справжньому записі (той самий код, що в програмі):
-//!   cargo run -p voice-core --example recognize -- <file.wav> [live|whole|file] [uk|ru]
+//!   cargo run -p voice-core --example recognize -- <file.wav> [live|whole|file] [uk|en|ru]
 //! live — як під час диктовки: звук іде шматками по 20 мс у реальному часі; whole — Dictation цілим файлом
-//! (обидва — лише російська); file — upload → transcript (так розпізнається українська; мова — останній аргумент). Ключ — перший з keys.txt (або VOICE_KEYS_FILE).
+//! (обидва — лише російська й англійська); file — upload → transcript (так розпізнається українська; мова — останній аргумент). Ключ — перший з keys.txt (або VOICE_KEYS_FILE).
 use voice_core::{aai, dictation, keys, time::mono_now, wav};
 
 fn main() {
@@ -20,7 +20,7 @@ fn main() {
     match mode {
         "live" => {
             let samples = wav::wav_samples(&data).unwrap();
-            let live = dictation::LiveDictation::start(&key);
+            let live = dictation::LiveDictation::start(&key, lang);
             let step = 16000 / 50;
             for c in samples.chunks(step) {
                 let bytes: Vec<u8> = c.iter().flat_map(|s| s.to_le_bytes()).collect();
@@ -34,7 +34,7 @@ fn main() {
         }
         "whole" => {
             let t0 = mono_now();
-            let r = dictation::dictate(&data, &key, dictation::dictation_deadline(secs));
+            let r = dictation::dictate(&data, &key, lang, dictation::dictation_deadline(secs));
             eprintln!("{} мс", ((mono_now() - t0) * 1000.0) as i64);
             println!("{r:?}");
         }

@@ -8,7 +8,7 @@ use crate::blur::blur_mask;
 use crate::icons::{draw_icon, rrect};
 use crate::model::{
     BarModel, BarState, BarStyle, LevelHistory, SpectrumTape, CAPSULE_BOTTOM, CAPSULE_H,
-    DONE_TITLE, TEXT_SIZE, TIMER_SIZE, TRANSCRIBING_TITLE,
+    TEXT_SIZE, TIMER_SIZE,
 };
 use crate::palette::{clamp01, colors, ease_out, glow, Rgb};
 use crate::text::{Fonts, PlacedGlyph, Weight};
@@ -756,7 +756,7 @@ impl Painter<'_> {
             BarState::Transcribing => {
                 self.loader(c, k, x0 + 19.0);
                 let dots = ".".repeat(((t * 2.6) as i64).rem_euclid(4) as usize);
-                let s = format!("{TRANSCRIBING_TITLE}{dots}");
+                let s = format!("{}{dots}", m.transcribing_title);
                 self.text(
                     &s,
                     Weight::Semibold,
@@ -772,7 +772,7 @@ impl Painter<'_> {
             BarState::Done(detail) => {
                 self.check(c, k, (x0 + 25.0, 0.0));
                 let d = (!detail.is_empty()).then_some(detail.as_str());
-                self.title_detail(c, k, DONE_TITLE, d, x0 + 44.0);
+                self.title_detail(c, k, &m.done_title, d, x0 + 44.0);
             }
             BarState::Message {
                 icon,

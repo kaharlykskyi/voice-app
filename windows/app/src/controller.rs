@@ -1,25 +1,32 @@
-//! Voice: клавіші, запис → AssemblyAI → вставка, історія, захист записів, звуки (як App.swift на Mac).
+//! Voice: клавіші, запис → AssemblyAI → вставка, історія, захист записів, звуки, налаштування, перший запуск
+//! (як App.swift на Mac).
 //!
 //! Захист записів: звук пишеться на диск із першої секунди; кожна диктовка одразу потрапляє в історію.
 //! Не розпізналось — запис лишається з кнопкою «Спробувати ще», а коли повернеться інтернет, Voice
 //! повторить сам. Впала програма посеред запису — при наступному запуску запис полагодиться і чекатиме в історії.
+//! Звук диктовок займає не більше за ліміт із налаштувань: старіші записи видаляються самі (voice_core::cleanup).
+//! Ключа немає — показується вікно першого запуску, і поки ключ не перевірено, Voice не диктує.
 use crate::audio::Recorder;
 use crate::barview::BarView;
+use crate::i18n::{self, t, tf, Lang};
 use crate::model::{BarStyle, Cue, Phase, TriggerKey};
 use crate::platform::{self, KeyAction};
 use crate::sounds::Sounds;
+use crate::ui::onboarding::{self, OnboardingAction, OnboardingError, OnboardingModel};
 use crate::ui::panel::{Action, Page, PanelModel};
+use crate::ui::settings::{KeyNote, Section, SettingsAction, SettingsModel};
+use crate::ui::sounds::{SoundsAction, SoundsState};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use voice_bar::{BarState, BarTint};
 use voice_core::aai::{self, Failure, Outcome};
-use voice_core::dictation::{dictate, LiveDictation};
+use voice_core::dictation::{dictate, dictation_language, LiveDictation};
 use voice_core::history::{Engine, Entry, EntryStatus, HistoryStore};
 use voice_core::keys::{key_tail, load_keys, looks_like_key, save_key_first, start_index};
 use voice_core::logic::{self, VoiceActivity};
-use voice_core::settings::{CreditCheck, Settings};
-use voice_core::text::{ua1, words_text};
+use voice_core::settings::{CreditCheck, Settings, LANGUAGES};
+use voice_core::text::{file_size, ua1, ua_plural};
 use voice_core::time::{file_stamp, mono_now, ms_since, now};
 use voice_core::vlog;
 use voice_core::wav::{make_wav, repair_wav, wav_samples, WAV_RATE};
@@ -27,8 +34,6 @@ use voice_core::wav::{make_wav, repair_wav, wav_samples, WAV_RATE};
 pub const MAX_RECORDING_SECONDS: f64 = 600.0;
 pub const MIN_RECORDING_SECONDS: f64 = 0.3;
 pub const WARM_EVERY_SECONDS: f64 = 25.0;
-/// звук вдалих диктовок старших за це видаляється (текст лишається)
-pub const KEEP_AUDIO_DAYS: i64 = 14;
 pub const AUTO_RETRY_LIMIT: i64 = 3;
 
 /// Події з інших потоків — їх обробляє головний.
@@ -41,6 +46,8 @@ pub enum UserEvent {
     /// вставлено (true) чи лишилось у буфері (false); номер зміни буфера; для якої дії
     Delivered { pasted: bool, seq: u32, job: Deliver },
     KeyChecked(String, Option<bool>),
+    /// перевірка ключа у вікні першого запуску
+    OnboardingChecked(String, Option<bool>),
     Online(bool),
     Tray(tray_icon::TrayIconEvent),
     Menu(tray_icon::menu::MenuEvent),
@@ -78,7 +85,6 @@ enum Timer {
     RestoreClipboard(u32),
     RetryPending,
     OnlineCheck,
-    OpenPanelIfNoKey,
     ClosePanel,
 }
 
@@ -93,8 +99,14 @@ pub enum ShellCmd {
     /// з панелі: відкрити (на цій диктовці)
     ShowHistory(Option<String>),
     CloseHistory,
-    OpenSounds,
-    CloseSounds,
+    /// вікно «Налаштування» (на розділі; None — на тому, що був)
+    OpenSettings(Option<Section>),
+    CloseSettings,
+    /// вікно першого запуску (ключа немає)
+    OpenOnboarding,
+    CloseOnboarding,
+    /// змінилась мова інтерфейсу: перекласти меню трею й заголовки вікон
+    LanguageChanged,
     TrayIcon(Phase),
     Quit,
 }
@@ -107,6 +119,12 @@ pub struct Controller {
     pub sounds: Sounds,
     pub bar: BarView,
     pub panel: PanelModel,
+    /// вікно «Налаштування»
+    pub prefs: SettingsModel,
+    pub settings_open: bool,
+    /// вікно першого запуску
+    pub onboarding: OnboardingModel,
+    pub onboarding_open: bool,
     pub retrying: HashSet<String>,
     pub copied_at: Option<Instant>,
     pub shell: Vec<ShellCmd>,
@@ -131,15 +149,21 @@ impl Controller {
     pub fn new(notifier: Notifier) -> Controller {
         voice_core::paths::ensure_dirs();
         let settings = Settings::load();
+        i18n::set_lang(Lang::from_id(&settings.ui_language));
         let sounds = Sounds::new(&settings.sound_set, settings.sound_volume);
         let mut bar = BarView::new();
         bar.set_style(&settings.style);
+        bar.set_titles();
         Controller {
             notifier,
             phase: Phase::Idle,
             sounds,
             bar,
             panel: PanelModel::default(),
+            prefs: SettingsModel::default(),
+            settings_open: false,
+            onboarding: OnboardingModel::default(),
+            onboarding_open: false,
             settings,
             store: HistoryStore::default(),
             retrying: HashSet::new(),
@@ -192,7 +216,7 @@ impl Controller {
             self.trigger().title
         );
         self.recover_interrupted();
-        self.prune_old_audio();
+        self.auto_cleanup();
         // рівень і спектр із потоку звуку — у головний
         let n = self.notifier.clone();
         self.recorder.on_level = Some(Arc::new(Box::new(move |v, t, b| n.send(UserEvent::Level(v, t, b)))));
@@ -209,10 +233,10 @@ impl Controller {
         }
         self.after(4.0, Timer::RetryPending);
         self.after(20.0, Timer::OnlineCheck);
-        // мінімальне налаштування: ключа ще немає — одразу показати панель, де його вставити
+        // ключа ще немає — вікно першого запуску (без ключа Voice нічого не вміє)
         if load_keys().is_empty() {
-            vlog!("ключа AssemblyAI немає — показую панель");
-            self.after(1.5, Timer::OpenPanelIfNoKey);
+            vlog!("ключа AssemblyAI немає — показую вікно першого запуску");
+            self.open_onboarding();
         }
         self.refresh();
     }
@@ -227,15 +251,20 @@ impl Controller {
         m.mic_ok = platform::mic_allowed();
         m.hotkey_ok = platform::keys_installed();
         m.trigger = Some(TriggerKey::by_id(&self.settings.trigger));
-        m.style = Some(BarStyle::by_id(&self.settings.style));
-        m.sound_title = crate::model::sound_set(&self.settings.sound_set).title.to_string();
         m.credit = self.settings.credit.clone();
-        m.language = self.settings.language.clone();
         m.key_tail = load_keys().first().map(|k| key_tail(k));
+        let key_tail = m.key_tail.clone();
         if self.copied_at.is_some_and(|t| t.elapsed() > Duration::from_millis(1500)) {
             m.copied_id = None;
             self.copied_at = None;
         }
+        let p = &mut self.prefs;
+        p.key_tail = key_tail;
+        p.language = self.settings.language.clone();
+        p.ui_language = self.settings.ui_language.clone();
+        p.trigger = TriggerKey::by_id(&self.settings.trigger);
+        p.style = BarStyle::by_id(&self.settings.style);
+        p.audio_limit_mb = self.settings.audio_limit_mb;
         self.shell.push(ShellCmd::TrayIcon(self.phase));
     }
 
@@ -255,6 +284,7 @@ impl Controller {
             },
             UserEvent::Delivered { pasted, seq, job } => self.delivered(pasted, seq, job),
             UserEvent::KeyChecked(key, ok) => self.key_checked(&key, ok),
+            UserEvent::OnboardingChecked(key, ok) => self.onboarding_checked(key, ok),
             UserEvent::Online(ok) => {
                 let was = self.online;
                 self.online = ok;
@@ -287,11 +317,6 @@ impl Controller {
                     std::thread::spawn(move || n.send(UserEvent::Online(reachable())));
                     self.after(20.0, Timer::OnlineCheck);
                 }
-                Timer::OpenPanelIfNoKey => {
-                    if self.phase == Phase::Idle && !self.panel_open && load_keys().is_empty() {
-                        self.shell.push(ShellCmd::OpenPanel(None));
-                    }
-                }
                 Timer::ClosePanel => self.shell.push(ShellCmd::ClosePanel),
             }
         }
@@ -300,7 +325,10 @@ impl Controller {
     fn key(&mut self, a: KeyAction) {
         match a {
             KeyAction::Start => {
-                if self.phase == Phase::Idle {
+                if self.onboarding_open {
+                    // ключ ще не перевірено — диктувати нічим
+                    self.bar.show(BarState::message("key.fill", BarTint::Warning, t("Спершу встав ключ AssemblyAI"), None), Some(2.5));
+                } else if self.phase == Phase::Idle {
                     self.start_recording();
                 }
             }
@@ -323,7 +351,7 @@ impl Controller {
         if !platform::mic_allowed() {
             vlog!("запис не почато: мікрофон заборонено");
             self.sounds.play(Cue::Error);
-            self.bar.show(BarState::message("mic.slash.fill", BarTint::Warning, "Немає дозволу на мікрофон", None), Some(3.0));
+            self.bar.show(BarState::message("mic.slash.fill", BarTint::Warning, t("Немає доступу до мікрофона"), None), Some(3.0));
             self.refresh();
             return;
         }
@@ -332,7 +360,7 @@ impl Controller {
             vlog!("запис не почато: немає ключа AssemblyAI");
             self.sounds.play(Cue::Error);
             self.bar.show(
-                BarState::message("key.fill", BarTint::Warning, "Не налаштовано ключ AssemblyAI", Some("встав його в панелі Voice")),
+                BarState::message("key.fill", BarTint::Warning, t("Немає ключа AssemblyAI"), Some(t("встав його в налаштуваннях"))),
                 Some(3.5),
             );
             self.refresh();
@@ -345,9 +373,11 @@ impl Controller {
         }
         let file = voice_core::paths::audio_dir().join(format!("{id}.wav"));
         self.sounds.play(Cue::Start);
-        // Dictation (звук на сервер уже під час запису) знає російську, але не українську — українська йде файлом після «стоп»
-        let live = (self.settings.language == "ru")
-            .then(|| Arc::new(LiveDictation::start(&keys[start_index(&keys, self.last_good_key.as_deref())])));
+        // Dictation (звук на сервер уже під час запису) знає російську й англійську, але не українську —
+        // українська йде файлом після «стоп»
+        let lang = self.settings.language.clone();
+        let live = dictation_language(&lang)
+            .then(|| Arc::new(LiveDictation::start(&keys[start_index(&keys, self.last_good_key.as_deref())], &lang)));
         if let Some(l) = &live {
             let l2 = l.clone();
             self.recorder.set_chunk_sink(Some(Box::new(move |b: &[u8]| l2.feed(b))));
@@ -360,7 +390,7 @@ impl Controller {
             vlog!("помилка мікрофона: {e}");
             let _ = std::fs::remove_file(&file);
             self.sounds.play(Cue::Error);
-            self.bar.show(BarState::message("mic.slash.fill", BarTint::Warning, "Мікрофон не запустився", None), Some(3.0));
+            self.bar.show(BarState::message("mic.slash.fill", BarTint::Warning, t("Мікрофон не запустився"), None), Some(3.0));
             return;
         }
         self.live = live;
@@ -441,8 +471,9 @@ impl Controller {
                 e.error = None;
             });
             self.sounds.play(Cue::Cancel);
-            self.bar.show(BarState::message("ear", BarTint::Neutral, "Нічого не почув", None), Some(1.6));
+            self.bar.show(BarState::message("ear", BarTint::Neutral, t("Нічого не почув"), None), Some(1.6));
             vlog!("стан: idle — тиша ({} с запису, голосу {} с), не відправляю", ua1(audio_s), ua1(voiced));
+            self.auto_cleanup();
             self.refresh();
             return;
         }
@@ -470,7 +501,7 @@ impl Controller {
             let send = |out: Outcome| n.send(UserEvent::Recognized { id: id.clone(), out: Box::new(out), t0, audio_s, retry });
             let terms = logic::vocabulary_terms(&logic::dictionary_text());
             // українська (і коли ключів немає) — одразу файлом: Dictation її не знає
-            if keys.is_empty() || lang != "ru" {
+            if keys.is_empty() || !dictation_language(&lang) {
                 return send(aai::transcribe(&wav, &keys, start, &terms, &lang, &|s| vlog!("{s}")));
             }
             let key = live.as_ref().map(|l| l.key.clone()).unwrap_or_else(|| keys[start].clone());
@@ -486,7 +517,7 @@ impl Controller {
                     Err(why) => vlog!("Dictation під час запису: {why} — шлю цілим файлом"),
                 }
             }
-            match dictate(&wav, &key, logic::dictation_deadline(audio_s)) {
+            match dictate(&wav, &key, &lang, logic::dictation_deadline(audio_s)) {
                 Ok(t) => send(got(t)),
                 Err(why) => {
                     vlog!("Dictation: {why} — розпізнаю файлом");
@@ -521,10 +552,11 @@ impl Controller {
         }
         self.sounds.play(Cue::Cancel);
         self.bar.show(
-            BarState::message("xmark", BarTint::Neutral, "Скасовано", if kept { Some("запис в історії") } else { None }),
+            BarState::message("xmark", BarTint::Neutral, t("Скасовано"), if kept { Some(t("запис в історії")) } else { None }),
             Some(1.1),
         );
         vlog!("стан: idle — запис скасовано");
+        self.auto_cleanup();
         self.refresh();
     }
 
@@ -551,7 +583,7 @@ impl Controller {
             self.phase = Phase::Idle;
             self.sounds.play(Cue::Error);
             self.bar.show(
-                BarState::message("exclamationmark.triangle.fill", BarTint::Warning, f.reason(), Some("запис збережено")),
+                BarState::message("exclamationmark.triangle.fill", BarTint::Warning, t(f.reason()), Some(t("запис збережено"))),
                 Some(3.5),
             );
             vlog!("стан: idle — помилка: {} ({})", f.reason(), f.detail());
@@ -564,6 +596,7 @@ impl Controller {
                 e.transcript_id = out.transcript_id.clone();
                 e.engine = Some(engine.as_str().into());
             });
+            self.auto_cleanup();
             self.refresh();
             return;
         };
@@ -579,7 +612,7 @@ impl Controller {
         if text.is_empty() {
             self.phase = Phase::Idle;
             self.sounds.play(Cue::Cancel);
-            self.bar.show(BarState::message("ear", BarTint::Neutral, "Нічого не почув", None), Some(2.0));
+            self.bar.show(BarState::message("ear", BarTint::Neutral, t("Нічого не почув"), None), Some(2.0));
             self.store.update(&id, |e| {
                 e.status = EntryStatus::Empty;
                 e.text = Some(String::new());
@@ -591,6 +624,7 @@ impl Controller {
                 e.cost_usd = Some(e.cost_usd.unwrap_or(0.0) + file_cost);
             });
             vlog!("стан: idle — порожній текст ({} с звуку, {total} мс, {})", ua1(audio_s), engine.title());
+            self.auto_cleanup();
             self.refresh();
             return;
         }
@@ -662,7 +696,7 @@ impl Controller {
             Deliver::Again => {
                 if !pasted && self.phase == Phase::Idle {
                     self.bar.show(
-                        BarState::message("doc.on.clipboard", BarTint::Accent, "Текст у буфері", Some("встав Ctrl+V")),
+                        BarState::message("doc.on.clipboard", BarTint::Accent, t("Текст у буфері"), Some(t("встав Ctrl+V"))),
                         Some(2.5),
                     );
                 }
@@ -670,10 +704,10 @@ impl Controller {
             Deliver::Dictation { id, text, total_ms, out, file_cost } => {
                 self.phase = Phase::Idle;
                 if pasted {
-                    self.bar.show(BarState::Done(words_text(text.split_whitespace().count() as i64)), Some(1.3));
+                    self.bar.show(BarState::Done(i18n::words(text.split_whitespace().count() as i64)), Some(1.3));
                 } else {
                     self.bar.show(
-                        BarState::message("doc.on.clipboard", BarTint::Accent, "Текст у буфері", Some("встав Ctrl+V")),
+                        BarState::message("doc.on.clipboard", BarTint::Accent, t("Текст у буфері"), Some(t("встав Ctrl+V"))),
                         Some(3.0),
                     );
                 }
@@ -699,6 +733,7 @@ impl Controller {
                     engine.title(),
                     out.key_tail.as_deref().unwrap_or("?")
                 );
+                self.auto_cleanup();
                 self.refresh();
             }
         }
@@ -709,7 +744,7 @@ impl Controller {
     fn paste_last(&mut self) {
         let Some(text) = self.store.last_with_text().and_then(|e| e.text.clone()) else {
             if self.phase == Phase::Idle {
-                self.bar.show(BarState::message("tray", BarTint::Neutral, "Історія ще порожня", None), Some(1.5));
+                self.bar.show(BarState::message("tray", BarTint::Neutral, t("Історія ще порожня"), None), Some(1.5));
             }
             return;
         };
@@ -719,14 +754,14 @@ impl Controller {
     fn copy_last(&mut self) {
         let Some(e) = self.store.last_with_text().cloned() else {
             if self.phase == Phase::Idle {
-                self.bar.show(BarState::message("tray", BarTint::Neutral, "Історія ще порожня", None), Some(1.5));
+                self.bar.show(BarState::message("tray", BarTint::Neutral, t("Історія ще порожня"), None), Some(1.5));
             }
             return;
         };
         self.copy(&e);
         if self.phase == Phase::Idle {
             let s = voice_core::text::snippet(e.text.as_deref(), 26);
-            self.bar.show(BarState::message("checkmark", BarTint::Accent, "Скопійовано", Some(&s)), Some(1.5));
+            self.bar.show(BarState::message("checkmark", BarTint::Accent, t("Скопійовано"), Some(&s)), Some(1.5));
         }
     }
 
@@ -766,6 +801,7 @@ impl Controller {
             if !auto {
                 self.sounds.play(Cue::Error);
             }
+            self.auto_cleanup();
             self.refresh();
             return;
         };
@@ -803,12 +839,13 @@ impl Controller {
                     self.copy(&fresh);
                 } else if self.phase == Phase::Idle {
                     self.bar.show(
-                        BarState::message("arrow.clockwise", BarTint::Success, "Розпізнав збережений запис", Some("він в історії")),
+                        BarState::message("arrow.clockwise", BarTint::Success, t("Розпізнав збережений запис"), Some(t("він в історії"))),
                         Some(2.5),
                     );
                 }
             }
         }
+        self.auto_cleanup();
         self.refresh();
     }
 
@@ -848,40 +885,44 @@ impl Controller {
                 self.discard(&e.id);
                 continue;
             }
-            let what = if e.status == EntryStatus::Recording { "запису" } else { "розпізнавання" };
+            // причина зберігається українською (як на Mac), показується перекладеною
+            let why = if e.status == EntryStatus::Recording {
+                "Перервано: Voice закрився посеред запису"
+            } else {
+                "Перервано: Voice закрився посеред розпізнавання"
+            };
             self.store.update(&e.id, |x| {
                 x.status = EntryStatus::Failed;
                 x.audio_s = secs;
-                x.error = Some(format!("Перервано: Voice закрився посеред {what}"));
+                x.error = Some(why.into());
                 x.retryable = true;
             });
             vlog!("відновлено обірвану диктовку {} ({} с звуку)", e.id, ua1(secs));
         }
     }
 
-    fn prune_old_audio(&mut self) {
-        let cutoff = now() - chrono::Duration::days(KEEP_AUDIO_DAYS);
-        let done = [
-            EntryStatus::Pasted,
-            EntryStatus::Copied,
-            EntryStatus::Ready,
-            EntryStatus::Empty,
-            EntryStatus::Cancelled,
-            EntryStatus::Discarded,
-        ];
-        let old: Vec<(String, String)> = self
-            .store
-            .entries
-            .iter()
-            .filter(|e| done.contains(&e.status) && e.ts < cutoff)
-            .filter_map(|e| e.audio_file.clone().map(|f| (e.id.clone(), f)))
-            .collect();
-        for (id, f) in &old {
-            let _ = std::fs::remove_file(f);
-            self.store.update(id, |e| e.audio_file = None);
+    /// Звуку більше за ліміт — видалити найстаріший (до 80 % ліміту), крім диктовки, що записується,
+    /// розпізнається чи повторюється. Після кожної диктовки, на старті й коли ліміт зменшили.
+    fn auto_cleanup(&mut self) {
+        let limit = self.settings.audio_limit_mb;
+        if limit == 0 {
+            return;
         }
-        if !old.is_empty() {
-            vlog!("прибрано звук {} старих диктовок (текст лишився)", old.len());
+        let mut busy = self.retrying.clone();
+        busy.extend(self.current.clone());
+        if let Some(r) = voice_core::cleanup::auto_cleanup(&mut self.store, limit, &busy) {
+            if r.files > 0 {
+                vlog!(
+                    "автоочищення: видалено {} {} ({}), лишилось {}",
+                    r.files,
+                    ua_plural(r.files as i64, "запис", "записи", "записів"),
+                    file_size(r.bytes),
+                    file_size(r.left)
+                );
+            }
+            if self.settings_open {
+                self.update_audio_usage();
+            }
         }
     }
 
@@ -908,29 +949,14 @@ impl Controller {
                 self.shell.push(ShellCmd::ClosePanel);
                 self.shell.push(ShellCmd::ShowHistory(id));
             }
-            Action::SetTrigger(id) => {
-                if id != self.settings.trigger {
-                    self.settings.trigger = id.into();
-                    self.settings.save();
-                    platform::set_trigger(id);
-                    vlog!("клавіша: двічі {}", self.trigger().title);
-                }
+            Action::OpenSettings => {
+                self.shell.push(ShellCmd::ClosePanel);
+                self.shell.push(ShellCmd::OpenSettings(None));
             }
-            Action::SetLanguage(l) => {
-                if l != self.settings.language && (l == "uk" || l == "ru") {
-                    self.settings.language = l.into();
-                    self.settings.save();
-                    vlog!("мова диктовки: {l}");
-                }
-            }
-            Action::SetStyle(s) => {
-                if s.id() != self.settings.style {
-                    self.settings.style = s.id().into();
-                    self.settings.save();
-                    self.bar.set_style(s.id());
-                    vlog!("вигляд смужки: {}", s.title());
-                }
-                self.preview_bar();
+            Action::EditKey => {
+                self.shell.push(ShellCmd::ClosePanel);
+                self.prefs.focus_key = true;
+                self.shell.push(ShellCmd::OpenSettings(Some(Section::Dictation)));
             }
             Action::OpenDashboard => {
                 self.shell.push(ShellCmd::ClosePanel);
@@ -942,39 +968,11 @@ impl Controller {
                 vlog!("залишок звірено з кабінетом: {}", voice_core::text::usd(v));
                 self.panel.page = Page::Stats;
             }
-            Action::SetLaunchAtLogin(on) => {
-                if let Err(e) = platform::set_launch_at_login(on) {
-                    vlog!("автозапуск: {e}");
-                }
-                self.panel.login = platform::launch_at_login();
-                vlog!("автозапуск: {}", if on { "увімкнено" } else { "вимкнено" });
-            }
-            Action::OpenVocabulary => {
-                self.shell.push(ShellCmd::ClosePanel);
-                logic::ensure_vocabulary_file();
-                platform::open_path(&voice_core::paths::vocabulary_path().display().to_string());
-            }
-            Action::OpenSounds => {
-                self.shell.push(ShellCmd::ClosePanel);
-                self.shell.push(ShellCmd::OpenSounds);
-            }
             Action::OpenPermissions => {
                 self.shell.push(ShellCmd::ClosePanel);
                 platform::open_mic_settings();
             }
-            Action::EditKey => {
-                let clip = platform::clipboard_text().unwrap_or_default().trim().to_string();
-                let had = self.panel.key_tail.clone();
-                self.panel.key_input =
-                    if looks_like_key(&clip) && Some(key_tail(&clip)) != had { clip.clone() } else { String::new() };
-                self.panel.key_note = (!self.panel.key_input.is_empty())
-                    .then(|| (format!("Ключ із буфера вже вставлено (…{}).", key_tail(&clip)), false));
-                self.panel.page = Page::Key;
-            }
-            Action::SaveKey(key) => self.save_key(key),
-            Action::GetKey => {
-                platform::open_url("https://www.assemblyai.com/dashboard/api-keys");
-            }
+            Action::GetKey => platform::open_url(onboarding::API_KEYS_URL),
             Action::Stop => {
                 self.shell.push(ShellCmd::ClosePanel);
                 self.stop_recording();
@@ -984,8 +982,189 @@ impl Controller {
                 self.shell.push(ShellCmd::ClosePanel);
             }
             Action::Quit => self.shell.push(ShellCmd::Quit),
-            Action::DeleteAudio => self.delete_audio(),
-            Action::Uninstall => self.uninstall(),
+        }
+        self.refresh();
+    }
+
+    // MARK: - Вікно «Налаштування»
+
+    /// Перед показом вікна: свіжі дані (автозапуск, словник, місце, звуки), ключ із буфера, без підтверджень.
+    pub fn prepare_settings(&mut self, section: Option<Section>) {
+        if let Some(s) = section {
+            self.prefs.section = s;
+        }
+        self.prefs.reset_transient();
+        if self.prefs.key_note != Some(KeyNote::Checking) {
+            self.prefs.key_note = None;
+        }
+        self.prefs.login = platform::launch_at_login();
+        self.prefs.vocabulary_size = logic::vocabulary_terms(&logic::dictionary_text()).len();
+        self.prefs.sounds = SoundsState::new(&self.settings.sound_set, self.settings.sound_volume);
+        self.update_audio_usage();
+        // у буфері ключ AssemblyAI, інший за теперішній — одразу в поле
+        if self.prefs.key_input.is_empty() {
+            let clip = platform::clipboard_text().unwrap_or_default().trim().to_string();
+            let had = load_keys().first().map(|k| key_tail(k));
+            if looks_like_key(&clip) && Some(key_tail(&clip)) != had {
+                self.prefs.key_input = clip;
+            }
+        }
+        if self.prefs.section == Section::Dictation && self.prefs.key_tail.is_none() {
+            self.prefs.focus_key = true;
+        }
+        self.refresh();
+    }
+
+    pub fn settings_action(&mut self, a: SettingsAction) {
+        match a {
+            SettingsAction::SaveKey(key) => self.save_key(key),
+            SettingsAction::GetKey => platform::open_url(onboarding::API_KEYS_URL),
+            SettingsAction::SetLanguage(l) => {
+                if l != self.settings.language && LANGUAGES.contains(&l) {
+                    self.settings.language = l.into();
+                    self.settings.save();
+                    vlog!("мова диктовки: {l}");
+                }
+            }
+            SettingsAction::SetTrigger(id) => {
+                if id != self.settings.trigger {
+                    self.settings.trigger = id.into();
+                    self.settings.save();
+                    platform::set_trigger(id);
+                    vlog!("клавіша: двічі {}", self.trigger().title);
+                }
+            }
+            SettingsAction::OpenVocabulary => {
+                logic::ensure_vocabulary_file();
+                platform::open_path(&voice_core::paths::vocabulary_path().display().to_string());
+            }
+            SettingsAction::SetUiLanguage(l) => {
+                if l != self.settings.ui_language && LANGUAGES.contains(&l) {
+                    self.settings.ui_language = l.into();
+                    self.settings.save();
+                    i18n::set_lang(Lang::from_id(l));
+                    self.bar.set_titles();
+                    self.shell.push(ShellCmd::LanguageChanged);
+                    vlog!("мова інтерфейсу: {l}");
+                }
+            }
+            SettingsAction::SetStyle(s) => {
+                if s.id() != self.settings.style {
+                    self.settings.style = s.id().into();
+                    self.settings.save();
+                    self.bar.set_style(s.id());
+                    vlog!("вигляд смужки: {}", s.title());
+                }
+                self.preview_bar();
+            }
+            SettingsAction::Sound(a) => self.sound_action(a),
+            SettingsAction::SetAudioLimit(mb) => {
+                let old = self.settings.audio_limit_mb;
+                if mb != old {
+                    self.settings.audio_limit_mb = mb;
+                    self.settings.save();
+                    vlog!("ліміт записів: {}", if mb == 0 { "без обмежень".to_string() } else { format!("{mb} МБ") });
+                    // зменшили — почистити одразу
+                    if mb != 0 && (old == 0 || mb < old) {
+                        self.auto_cleanup();
+                    }
+                    self.update_audio_usage();
+                }
+            }
+            SettingsAction::DeleteAudio => self.delete_audio(),
+            SettingsAction::SetLaunchAtLogin(on) => {
+                if let Err(e) = platform::set_launch_at_login(on) {
+                    vlog!("автозапуск: {e}");
+                }
+                self.prefs.login = platform::launch_at_login();
+                vlog!("автозапуск: {}", if on { "увімкнено" } else { "вимкнено" });
+            }
+            SettingsAction::Uninstall => self.uninstall(),
+        }
+        self.refresh();
+    }
+
+    /// Звуки: послухати, обрати набір, гучність.
+    fn sound_action(&mut self, a: SoundsAction) {
+        match a {
+            SoundsAction::Audition(set, cue) => {
+                let secs = self.sounds.audition(set, cue);
+                if secs > 0.0 {
+                    self.prefs.sounds.sounding(set, cue, secs);
+                }
+            }
+            SoundsAction::Choose(set) => {
+                if set != self.settings.sound_set {
+                    self.settings.sound_set = set.into();
+                    self.settings.save();
+                    self.sounds.use_set(set);
+                    vlog!("звуки: {}", crate::model::sound_set(set).title);
+                }
+            }
+            SoundsAction::Volume(v) => self.sounds.volume = v,
+            SoundsAction::VolumeEnd => {
+                self.settings.sound_volume = self.sounds.volume;
+                self.settings.save();
+            }
+        }
+    }
+
+    // MARK: - Перший запуск
+
+    fn open_onboarding(&mut self) {
+        let clip = platform::clipboard_text().unwrap_or_default().trim().to_string();
+        if looks_like_key(&clip) && self.onboarding.key_input.is_empty() {
+            self.onboarding.key_input = clip;
+        }
+        self.onboarding.focus = true;
+        self.onboarding_open = true;
+        self.shell.push(ShellCmd::OpenOnboarding);
+    }
+
+    pub fn onboarding_action(&mut self, a: OnboardingAction) {
+        match a {
+            OnboardingAction::OpenSignup => platform::open_url(onboarding::SIGNUP_URL),
+            OnboardingAction::OpenApiKeys => platform::open_url(onboarding::API_KEYS_URL),
+            OnboardingAction::Check(key) => {
+                if self.onboarding.checking {
+                    return;
+                }
+                self.onboarding.checking = true;
+                self.onboarding.error = None;
+                let n = self.notifier.clone();
+                std::thread::spawn(move || {
+                    let ok = aai::check_key(&key);
+                    n.send(UserEvent::OnboardingChecked(key, ok));
+                });
+            }
+            OnboardingAction::Quit => self.shell.push(ShellCmd::Quit),
+        }
+    }
+
+    /// Ключ із вікна першого запуску перевірено: працює — зберегти й почати; ні — сказати чому (неперевірений не беремо).
+    fn onboarding_checked(&mut self, key: String, ok: Option<bool>) {
+        self.onboarding.checking = false;
+        vlog!(
+            "перший запуск, перевірка ключа …{}: {}",
+            key_tail(&key),
+            match ok {
+                Some(true) => "працює",
+                Some(false) => "не прийнято",
+                None => "немає зв'язку",
+            }
+        );
+        match ok {
+            Some(true) => {
+                save_key_first(&key);
+                self.last_good_key = Some(key_tail(&key));
+                self.onboarding = OnboardingModel::default();
+                self.onboarding_open = false;
+                self.shell.push(ShellCmd::CloseOnboarding);
+                self.bar.show(BarState::message("checkmark", BarTint::Success, t("Ключ працює"), Some(t("можна диктувати"))), Some(2.5));
+                self.shell.push(ShellCmd::OpenPanel(None));
+            }
+            Some(false) => self.onboarding.error = Some(OnboardingError::Rejected),
+            None => self.onboarding.error = Some(OnboardingError::Offline),
         }
         self.refresh();
     }
@@ -995,10 +1174,10 @@ impl Controller {
         save_key_first(&key);
         self.last_good_key = Some(key_tail(&key));
         vlog!("ключ AssemblyAI збережено (…{})", key_tail(&key));
-        self.panel.key_input.clear();
-        self.panel.key_note = Some(("Перевіряю ключ…".into(), false));
+        self.prefs.key_input.clear();
+        self.prefs.key_note = Some(KeyNote::Checking);
         if self.phase == Phase::Idle {
-            self.bar.show(BarState::message("key.fill", BarTint::Neutral, "Перевіряю ключ…", None), Some(8.0));
+            self.bar.show(BarState::message("key.fill", BarTint::Neutral, t("Перевіряю…"), None), Some(8.0));
         }
         let n = self.notifier.clone();
         std::thread::spawn(move || {
@@ -1018,27 +1197,24 @@ impl Controller {
                 None => "не з'ясовано",
             }
         );
-        self.panel.key_note = Some(match ok {
-            Some(true) => ("Ключ працює — можна диктувати.".into(), false),
-            Some(false) => ("AssemblyAI не прийняв ключ. Перевір і встав ще раз.".into(), true),
-            None => ("Ключ збережено. Перевірю під час диктовки (немає зв'язку).".into(), false),
+        self.prefs.key_note = Some(match ok {
+            Some(true) => KeyNote::Works,
+            Some(false) => KeyNote::Rejected,
+            None => KeyNote::Offline,
         });
-        if ok == Some(true) && self.panel.page == Page::Key {
-            self.panel.page = Page::Settings;
-        }
         if self.phase != Phase::Idle {
             return;
         }
         match ok {
-            Some(true) => self.bar.show(BarState::message("checkmark", BarTint::Success, "Ключ працює", Some("можна диктувати")), Some(2.5)),
+            Some(true) => self.bar.show(BarState::message("checkmark", BarTint::Success, t("Ключ працює"), Some(t("можна диктувати"))), Some(2.5)),
             Some(false) => {
                 self.sounds.play(Cue::Error);
                 self.bar.show(
-                    BarState::message("exclamationmark.triangle.fill", BarTint::Warning, "AssemblyAI не прийняв ключ", Some("перевір і встав ще раз")),
+                    BarState::message("exclamationmark.triangle.fill", BarTint::Warning, t("Ключ не підходить"), Some(t("перевір і встав ще раз"))),
                     Some(4.0),
                 );
             }
-            None => self.bar.show(BarState::message("wifi.slash", BarTint::Neutral, "Ключ збережено", Some("перевірю під час диктовки")), Some(3.0)),
+            None => self.bar.show(BarState::message("wifi.slash", BarTint::Neutral, t("Немає зв'язку"), Some(t("ключ перевіримо пізніше"))), Some(3.0)),
         }
         self.refresh();
     }
@@ -1071,7 +1247,7 @@ impl Controller {
             } else {
                 self.preview_until = None;
                 self.preview_transcribing = false;
-                self.bar.show(BarState::Done(words_text(12)), Some(1.2));
+                self.bar.show(BarState::Done(i18n::words(12)), Some(1.2));
             }
         }
         self.bar.tick()
@@ -1079,16 +1255,22 @@ impl Controller {
 
     // MARK: - Записи і видалення програми
 
-    /// Скільки місця займає звук (для налаштувань) — рахується, коли відкривають панель.
+    /// Скільки місця займає звук (для налаштувань) — рахується, коли відкривають вікно і після змін.
     pub fn update_audio_usage(&mut self) {
         let (b, n) = voice_core::paths::audio_usage();
-        self.panel.audio_bytes = b;
-        self.panel.audio_files = n;
+        self.prefs.audio_bytes = b;
+        self.prefs.audio_files = n;
     }
 
-    /// Видалити звук усіх диктовок, крім тієї, що саме записується чи розпізнається. Текст лишається.
+    /// Видалити звук усіх диктовок, крім тієї, що саме записується чи розпізнається (і повторюється). Текст лишається.
     fn delete_audio(&mut self) {
-        let busy: HashSet<String> = self.store.entries.iter().filter(|e| e.busy()).filter_map(|e| e.audio_file.clone()).collect();
+        let busy: HashSet<String> = self
+            .store
+            .entries
+            .iter()
+            .filter(|e| e.busy() || self.retrying.contains(&e.id))
+            .filter_map(|e| e.audio_file.clone())
+            .collect();
         let (mut bytes, mut files) = (0u64, 0usize);
         if let Ok(rd) = std::fs::read_dir(voice_core::paths::audio_dir()) {
             for e in rd.flatten() {
@@ -1116,7 +1298,7 @@ impl Controller {
         vlog!("видалено звук {files} диктовок ({})", voice_core::text::file_size(bytes));
         self.update_audio_usage();
         self.bar.show(
-            BarState::message("checkmark", BarTint::Accent, "Записи видалено", Some(&format!("звільнено {}", voice_core::text::file_size(bytes)))),
+            BarState::message("checkmark", BarTint::Accent, t("Записи видалено"), Some(&tf("звільнено {0}", &[&i18n::size(bytes)]))),
             Some(2.5),
         );
     }

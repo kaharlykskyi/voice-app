@@ -33,6 +33,12 @@ impl BarView {
         self.model.style = BarStyle::parse(id).unwrap_or(BarStyle::Wave);
     }
 
+    /// Підписи «Вставлено» і «Розпізнаю» мовою інтерфейсу.
+    pub fn set_titles(&mut self) {
+        self.model.done_title = crate::i18n::t(voice_bar::DONE_TITLE).to_string();
+        self.model.transcribing_title = crate::i18n::t(voice_bar::TRANSCRIBING_TITLE).to_string();
+    }
+
     pub fn begin_recording(&mut self) {
         self.model.begin_recording(mono_now());
     }

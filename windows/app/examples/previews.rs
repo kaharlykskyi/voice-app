@@ -1,9 +1,10 @@
-//! Перевірка вигляду без вікон: панель на всіх сторінках → PNG (як `Voice --png` у Mac-версії).
+//! Перевірка вигляду без вікон: панель на всіх сторінках → PNG (як `Voice --png` у Mac-версії), трьома мовами.
 //!   cargo run -p voice --example previews -- <тека>
 //! Диктовки — з history.jsonl у VOICE_DATA_DIR (або набір-приклад, якщо там порожньо).
 use egui_kittest::Harness;
 use std::collections::HashSet;
-use voice::model::{BarStyle, Phase, TriggerKey};
+use voice::i18n::{set_lang, Lang};
+use voice::model::{Phase, TriggerKey};
 use voice::ui::panel::{panel_ui, Page, PanelModel};
 use voice_core::history::{Entry, EntryStatus, HistoryStore};
 
@@ -40,8 +41,6 @@ fn render(dir: &str, name: &str, store: &HistoryStore, setup: impl Fn(&mut Panel
         mic_ok: true,
         hotkey_ok: true,
         trigger: Some(TriggerKey::RIGHT_ALT),
-        style: Some(BarStyle::Wave),
-        sound_title: "Тихі клацання".into(),
         key_tail: Some("9f3c1a".into()),
         snapshot: true,
         ..Default::default()
@@ -51,6 +50,7 @@ fn render(dir: &str, name: &str, store: &HistoryStore, setup: impl Fn(&mut Panel
     let mut harness = Harness::builder()
         .with_size(egui::vec2(voice::ui::panel::WIDTH + 16.0, 1100.0))
         .with_pixels_per_point(2.0)
+        .with_accessibility_check(false)
         .wgpu()
         .build_ui(move |ui| {
             if ui.ctx().cumulative_pass_nr() == 0 {
@@ -74,30 +74,19 @@ fn main() {
     std::fs::create_dir_all(&dir).unwrap();
     let store = sample_store();
     let empty = HistoryStore::default();
-    render(&dir, "menu", &store, |_| {});
-    render(&dir, "menu_settings", &store, |m| {
-        m.page = Page::Settings;
-        m.vocabulary_size = 24;
-        m.login = true;
-        m.audio_bytes = 124_000_000;
-        m.audio_files = 312;
-    });
-    render(&dir, "menu_settings_small", &store, |m| {
-        m.page = Page::Settings;
-        m.max_height = 720.0;
-    });
-    render(&dir, "menu_settings_confirm", &store, |m| {
-        m.page = Page::Settings;
-        m.audio_bytes = 124_000_000;
-        m.audio_files = 312;
-        m.confirm = Some(voice::ui::panel::Confirm::DeleteAudio);
-    });
-    render(&dir, "menu_stats", &store, |m| m.page = Page::Stats);
-    render(&dir, "menu_recording", &store, |m| m.phase = Phase::Recording);
-    render(&dir, "menu_nokey", &empty, |m| m.key_tail = None);
-    render(&dir, "menu_key", &empty, |m| {
-        m.page = Page::Key;
-        m.key_tail = None;
-    });
-    render(&dir, "menu_nomic", &empty, |m| m.mic_ok = false);
+    // українською — без суфікса, англійською й російською — «_en», «_ru»
+    for lang in Lang::ALL {
+        set_lang(lang);
+        let sfx = if lang == Lang::Uk { String::new() } else { format!("_{}", lang.id()) };
+        render(&dir, &format!("menu{sfx}"), &store, |_| {});
+        render(&dir, &format!("menu_stats{sfx}"), &store, |m| m.page = Page::Stats);
+        render(&dir, &format!("menu_credit{sfx}"), &store, |m| {
+            m.page = Page::Credit;
+            m.credit_input = "49,72".into();
+        });
+        render(&dir, &format!("menu_recording{sfx}"), &store, |m| m.phase = Phase::Recording);
+        render(&dir, &format!("menu_nokey{sfx}"), &empty, |m| m.key_tail = None);
+        render(&dir, &format!("menu_nomic{sfx}"), &empty, |m| m.mic_ok = false);
+    }
+    set_lang(Lang::Uk);
 }

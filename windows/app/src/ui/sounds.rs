@@ -1,22 +1,21 @@
-//! Вікно «Звуки» (порт SoundsWindow.swift): кожен набір — рядок, як пресет у студійному синтезаторі. Чотири «пади»
-//! в рядку (старт, стоп, помилка, скасування) — натиснув і почув; пад світиться, поки звучить.
-//! Клік по рядку — обрати набір (і одразу почути старт, а за мить стоп). Угорі — гучність.
+//! «Звуки» — розділ вікна налаштувань (порт SoundsWindow.swift): кожен набір — рядок, як пресет у студійному
+//! синтезаторі. Під назвою — чотири «пади» (старт, стоп, помилка, скасування): натиснув і почув; пад світиться,
+//! поки звучить. Клік по рядку — обрати набір (і одразу почути старт, а за мить стоп). Угорі — гучність.
 //! Клавіші (`sounds_keys`): ↑↓ — попередній/наступний набір (одразу звучить), пробіл чи Enter — послухати ще раз.
-//! Esc (закрити вікно) обробляє власник вікна.
-use super::history::{font_title, install_title_font, key_hint, lh, soft_shadow, studio_backdrop};
+use super::history::{font_title, key_hint, soft_shadow};
 use super::widgets::*;
+use crate::i18n::{t, tf};
 use crate::model::{sound_set, Cue, SoundSetInfo, SOUND_SETS};
 use crate::theme::{op, Palette};
-use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, Id, Layout, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
+use egui::{pos2, vec2, Align2, CornerRadius, Id, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 use egui_phosphor::{fill as phf, regular as ph};
 use voice_core::time::mono_now;
 
-/// Розмір вікна за замовчуванням і найменший (як на Mac).
-pub const WINDOW_SIZE: Vec2 = Vec2::new(860.0, 760.0);
-pub const MIN_SIZE: Vec2 = Vec2::new(780.0, 560.0);
-
-const ROW_H: f32 = 63.0;
-const KEYS_H: f32 = 12.0 + 18.0 + 12.0;
+/// Висота рядка набору (назва з описом, під ними — пади) і рядка «Без звуків».
+const ROW_H: f32 = 80.0;
+const ROW_OFF_H: f32 = 46.0;
+/// Висота підказки клавіш унизу розділу.
+pub const KEYS_H: f32 = 12.0 + 18.0 + 12.0;
 
 /// Стан вікна (як SoundLab у Swift).
 #[derive(Clone, Debug)]
@@ -105,7 +104,7 @@ impl SoundsState {
     }
 }
 
-/// Що натиснули у вікні — виконує програма після кадру.
+/// Що натиснули — виконує програма після кадру.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SoundsAction {
     /// відтворити звук `cue` набору (не міняючи вибору); можна відповісти `st.sounding(set, cue, секунди)`
@@ -116,85 +115,32 @@ pub enum SoundsAction {
     Volume(f64),
     /// повзунок відпустили: зберегти гучність (звук «старт» для проби вже в черзі як Audition)
     VolumeEnd,
-    /// «‹ Назад»: закрити вікно й повернутися в налаштування панелі
-    Back,
 }
 
-pub fn sounds_ui(ui: &mut Ui, st: &mut SoundsState, snapshot: bool, out: &mut Vec<SoundsAction>) {
-    install_title_font(ui.ctx());
-    if !snapshot {
-        st.tick(ui.ctx(), out);
-    }
-    let full = ui.max_rect();
-    studio_backdrop(ui, full);
-    let header_bottom = header(ui, full, st, out);
-    let keys_top = full.bottom() - KEYS_H;
-    let list = Rect::from_min_max(pos2(full.left(), header_bottom + 18.0), pos2(full.right(), keys_top));
-    let mut child = ui.new_child(UiBuilder::new().max_rect(list).layout(Layout::top_down(Align::Min)));
-    child.set_clip_rect(list.intersect(ui.clip_rect()));
-    let t = if snapshot { 0.37 } else { ui.input(|i| i.time) };
-    let mut rows = |ui: &mut Ui| {
-        for (i, s) in SOUND_SETS.iter().enumerate() {
-            if i > 0 {
-                ui.add_space(4.0);
-            }
-            set_row(ui, *s, st, t, out);
-        }
-    };
-    if snapshot {
-        rows(&mut child);
-    } else {
-        egui::ScrollArea::vertical().id_salt("voice-sound-sets").auto_shrink([false, false]).show(&mut child, |ui| {
-            rows(ui);
-            ui.add_space(12.0);
-        });
-    }
-    keys(ui, Rect::from_min_max(pos2(full.left(), keys_top), full.max));
-}
-
-/// Шапка: «‹ Назад», «Звуки», пояснення; праворуч — гучність. Повертає нижню межу.
-fn header(ui: &mut Ui, full: Rect, st: &mut SoundsState, out: &mut Vec<SoundsAction>) -> f32 {
-    let x0 = full.left() + 30.0;
-    let x1 = full.right() - 30.0;
-    // на Mac тут місце під кнопки вікна (вікно без рамки); на Windows є звичайний заголовок — відступ менший
-    let mut y = full.top() + if cfg!(windows) { 22.0 } else { 46.0 };
-    let br = Rect::from_min_size(pos2(x0, y), vec2(140.0, 26.0));
-    if back_button(&mut ui.new_child(UiBuilder::new().max_rect(br))).clicked() {
-        out.push(SoundsAction::Back);
-    }
-    y += 26.0 + 6.0 + 4.0;
+/// Пояснення й гучність над списком.
+pub fn sounds_header(ui: &mut Ui, st: &mut SoundsState, out: &mut Vec<SoundsAction>) {
+    let w = ui.available_width();
+    let desc = t("Натисни на звук, щоб послухати.");
+    let g = wrapped(ui, desc, font(12.5), Palette::ASH, w.min(520.0), 3, 0.0);
+    let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
+    ui.painter().galley(r.min, g, Palette::ASH);
+    ui.add_space(14.0);
+    // гучність: підпис, значок, повзунок, відсотки
+    let (row, _) = ui.allocate_exact_size(vec2(w, 22.0), Sense::hover());
+    let cy = row.center().y;
+    let label = t("Гучність");
+    let fl = font_semi(12.5);
+    let lw = text_width(ui, label, &fl);
     let p = ui.painter().clone();
-    p.text(pos2(x0, y + lh(30.0) / 2.0), Align2::LEFT_CENTER, "Звуки", font_title(ui, 30.0), Palette::PAPER);
-    y += lh(30.0) + 6.0;
-    let right_w = 11.0 + 10.0 + 150.0 + 10.0 + 38.0;
-    let desc_w = 440.0f32.min(x1 - x0 - right_w - 20.0).max(160.0);
-    let desc = "Натисни на звук, щоб почути його. Обраний набір звучить на початку й наприкінці диктовки, а також при помилці.";
-    let g = wrapped(ui, desc, font(12.5), Palette::ASH, desc_w, 4, 0.0);
-    let slot = g.rows.len().max(1) as f32 * lh(12.5);
-    p.galley(pos2(x0, y + (slot - g.size().y) / 2.0), g, Palette::ASH);
-    let bottom = y + slot;
-    // гучність
-    let cy = bottom - 2.0 - 10.0;
-    p.text(pos2(x1, cy - 10.0 - 8.0 - lh(12.0) / 2.0), Align2::RIGHT_CENTER, "Гучність", font_semi(12.0), Palette::ASH);
-    let pct = format!("{}%", (st.volume * 100.0).round() as i64);
-    p.text(pos2(x1, cy), Align2::RIGHT_CENTER, pct, font(12.0), op(Palette::PAPER, 0.85));
-    let slider = Rect::from_min_size(pos2(x1 - 38.0 - 10.0 - 150.0, cy - 10.0), vec2(150.0, 20.0));
-    p.text(pos2(slider.left() - 10.0, cy), Align2::RIGHT_CENTER, phf::SPEAKER_NONE, font_icon_fill(11.5), Palette::ASH);
-    warm_slider(ui, slider, st, out);
-    bottom
-}
-
-/// Повзунок у кольорах Voice: темний жолоб, розжарена нитка, світла кулька.
-fn warm_slider(ui: &mut Ui, rect: Rect, st: &mut SoundsState, out: &mut Vec<SoundsAction>) {
-    let resp = ui.interact(rect, Id::unique("voice-volume"), Sense::click_and_drag());
-    let w = rect.width().max(1.0);
-    if resp.is_pointer_button_down_on() {
-        if let Some(pos) = resp.interact_pointer_pos() {
-            let v = ((pos.x - rect.left()) / w).clamp(0.0, 1.0) as f64;
-            if (v - st.volume).abs() > f64::EPSILON {
-                st.volume = v;
-                out.push(SoundsAction::Volume(v));
-            }
+    p.text(pos2(row.left(), cy), Align2::LEFT_CENTER, label, fl, op(Palette::PAPER, 0.9));
+    let ix = row.left() + lw + 14.0;
+    p.text(pos2(ix, cy), Align2::LEFT_CENTER, phf::SPEAKER_NONE, font_icon_fill(11.5), Palette::ASH);
+    let slider = Rect::from_min_size(pos2(ix + 20.0, cy - 10.0), vec2(200.0f32.min(w - lw - 90.0).max(80.0), 20.0));
+    let (resp, v) = warm_track(ui, slider, Id::unique("voice-volume"), st.volume as f32, 0);
+    if let Some(v) = v.map(f64::from) {
+        if (v - st.volume).abs() > f64::EPSILON {
+            st.volume = v;
+            out.push(SoundsAction::Volume(v));
         }
     }
     if resp.drag_stopped() || resp.clicked() {
@@ -203,25 +149,29 @@ fn warm_slider(ui: &mut Ui, rect: Rect, st: &mut SoundsState, out: &mut Vec<Soun
             st.play(st.selected, Cue::Start, out);
         }
     }
-    let cy = rect.center().y;
-    let track = Rect::from_min_max(pos2(rect.left(), cy - 2.0), pos2(rect.right(), cy + 2.0));
-    ui.painter().rect_filled(track, CornerRadius::same(2), op(Palette::PAPER, 0.1));
-    let fw = (w * st.volume as f32).max(4.0);
-    let fill = Rect::from_min_size(track.min, vec2(fw, 4.0));
-    gradient_rect(ui, fill, 2.0, "volume", &[Palette::EMBER, Palette::AMBER, Palette::FILAMENT], true);
-    let kc = pos2(rect.left() + w * st.volume as f32, cy);
-    soft_shadow(ui, Rect::from_center_size(kc, vec2(14.0, 14.0)), 7.0, op(Color32::BLACK, 0.4), 3.0, vec2(0.0, 1.0));
-    ui.painter().circle_filled(kc, 7.0, Palette::PAPER);
-    if resp.hovered() || resp.dragged() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    let pct = format!("{}%", (st.volume * 100.0).round() as i64);
+    ui.painter().text(pos2(slider.right() + 14.0, cy), Align2::LEFT_CENTER, pct, font(12.0), op(Palette::PAPER, 0.85));
+}
+
+/// Список наборів (рядок за рядком у поточному `ui`). `snapshot` — без анімації (для перевірки вигляду).
+pub fn sound_list(ui: &mut Ui, st: &mut SoundsState, snapshot: bool, out: &mut Vec<SoundsAction>) {
+    if !snapshot {
+        st.tick(ui.ctx(), out);
+    }
+    let time = if snapshot { 0.37 } else { ui.input(|i| i.time) };
+    for (i, s) in SOUND_SETS.iter().enumerate() {
+        if i > 0 {
+            ui.add_space(4.0);
+        }
+        set_row(ui, *s, st, time, out);
     }
 }
 
-/// Рядок набору: точка, назва й опис, чотири пади, «Обрати» / «✓ Обрано».
-fn set_row(ui: &mut Ui, s: SoundSetInfo, st: &mut SoundsState, t: f64, out: &mut Vec<SoundsAction>) {
+/// Рядок набору: точка, назва й опис, праворуч «Обрати» / «✓ Обрано»; під назвою — чотири пади.
+fn set_row(ui: &mut Ui, s: SoundSetInfo, st: &mut SoundsState, time: f64, out: &mut Vec<SoundsAction>) {
     let w = ui.available_width();
-    let (outer, _) = ui.allocate_exact_size(vec2(w, ROW_H), Sense::hover());
-    let rect = outer.shrink2(vec2(18.0, 0.0));
+    let off = s.id == "off";
+    let (rect, _) = ui.allocate_exact_size(vec2(w, if off { ROW_OFF_H } else { ROW_H }), Sense::hover());
     let resp = ui.interact(rect, Id::unique(("voice-set", s.id)), Sense::click());
     let hover = hover_t(ui, &resp);
     let selected = st.selected == s.id;
@@ -232,9 +182,9 @@ fn set_row(ui: &mut Ui, s: SoundSetInfo, st: &mut SoundsState, t: f64, out: &mut
     } else if hover > 0.0 {
         p.rect_filled(rect, CornerRadius::same(14), op(Palette::PAPER, 0.035 * hover));
     }
-    let cy = rect.center().y;
+    let cy = rect.top() + 23.0;
     // точка
-    let nc = pos2(rect.left() + 16.0 + 7.0, cy);
+    let nc = pos2(rect.left() + 16.0 + 6.0, cy);
     if selected {
         soft_shadow(ui, Rect::from_center_size(nc, vec2(11.0, 11.0)), 5.5, op(Palette::AMBER, 0.8), 6.0, Vec2::ZERO);
         p.circle_filled(nc, 5.5, Palette::AMBER);
@@ -242,59 +192,65 @@ fn set_row(ui: &mut Ui, s: SoundSetInfo, st: &mut SoundsState, t: f64, out: &mut
         p.circle_stroke(nc, 5.5 - 0.8, Stroke::new(1.6, Palette::DIM));
     }
     // «Обрати» / «✓ Обрано»
-    let right = rect.right() - 16.0;
-    if selected {
+    let right = rect.right() - 14.0;
+    let choose_left = if selected {
         let ft = font_semi(12.5);
-        let tw = text_width(ui, "Обрано", &ft);
-        p.text(pos2(right, cy), Align2::RIGHT_CENTER, "Обрано", ft, Palette::AMBER);
+        let chosen = t("Обрано");
+        let tw = text_width(ui, chosen, &ft);
+        p.text(pos2(right, cy), Align2::RIGHT_CENTER, chosen, ft, Palette::AMBER);
         p.text(pos2(right - tw - 5.0, cy), Align2::RIGHT_CENTER, ph::CHECK, font_icon_bold(12.0), Palette::AMBER);
+        right - tw - 5.0 - 14.0
     } else {
         let ft = font(12.5);
-        let bw = 14.0 + text_width(ui, "Обрати", &ft) + 14.0;
+        let choose = t("Обрати");
+        let bw = 14.0 + text_width(ui, choose, &ft) + 14.0;
         let br = Rect::from_min_size(pos2(right - bw, cy - 14.0), vec2(bw, 28.0));
         let b = ui.interact(br, Id::unique(("voice-set-choose", s.id)), Sense::click());
         let h = hover_t(ui, &b).max(hover);
         p.rect_filled(br, CornerRadius::same(14), op(Palette::PAPER, 0.06 + 0.05 * h));
         p.rect_stroke(br, CornerRadius::same(14), Stroke::new(1.0, op(Palette::PAPER, 0.08)), StrokeKind::Inside);
-        p.text(br.center(), Align2::CENTER_CENTER, "Обрати", ft, op(Palette::PAPER, 0.8 + 0.2 * h));
+        p.text(br.center(), Align2::CENTER_CENTER, choose, ft, op(Palette::PAPER, 0.8 + 0.2 * h));
         if b.clicked() {
             st.choose(s.id, out);
         }
-    }
-    // пади — справа наліво від колонки «Обрати»
-    let mut pads_left = right - 92.0;
-    if s.id != "off" {
-        let ft = font_semi(12.0);
-        let mut x = right - 92.0 - 14.0;
-        for cue in Cue::ALL.iter().rev() {
-            let pw = 11.0 + 10.0 + 6.0 + text_width(ui, cue.title(), &ft) + 11.0;
-            let pr = Rect::from_min_size(pos2(x - pw, cy - 14.0), vec2(pw, 28.0));
-            let playing = st.playing == Some((s.id, *cue));
-            if pad(ui, pr, s.id, *cue, playing, t).clicked() {
-                st.play(s.id, *cue, out);
-            }
-            x -= pw + 6.0;
-        }
-        pads_left = x + 6.0;
-    }
-    // назва й опис
-    let tx = rect.left() + 16.0 + 14.0 + 14.0;
-    let max_w = (pads_left - 10.0 - tx).max(40.0);
-    let block = lh(17.0) + 3.0 + lh(12.0) + 1.0;
-    let top = cy - block / 2.0;
-    let g = one_line(ui, s.title, font_title(ui, 17.0), Palette::PAPER, max_w);
+        br.left()
+    };
+    // назва й опис в одному рядку
+    let tx = rect.left() + 16.0 + 12.0 + 14.0;
+    let max_w = (choose_left - 12.0 - tx).max(40.0);
+    let g = one_line(ui, t(s.title), font_title(ui, 17.0), Palette::PAPER, max_w);
+    let tw = g.size().x;
     let gh = g.size().y;
-    p.galley(pos2(tx, top + lh(17.0) / 2.0 + 0.5 - gh / 2.0), g, Palette::PAPER);
-    let g = wrapped(ui, s.note, font(12.0), Palette::ASH, max_w, 2, 0.0);
-    let gh = g.rows.first().map(|r| r.size.y).unwrap_or(0.0);
-    p.galley(pos2(tx, top + lh(17.0) + 1.0 + 3.0 + lh(12.0) / 2.0 - gh / 2.0), g, Palette::ASH);
+    p.galley(pos2(tx, cy - gh / 2.0), g, Palette::PAPER);
+    let nx = tx + tw + 10.0;
+    if max_w - tw - 10.0 > 30.0 {
+        let g = one_line(ui, t(s.note), font(12.0), Palette::ASH, max_w - tw - 10.0);
+        let gh = g.size().y;
+        p.galley(pos2(nx, cy - gh / 2.0 + 1.0), g, Palette::ASH);
+    }
+    // пади — під назвою
+    if !off {
+        let ft = font_semi(12.0);
+        let mut x = tx;
+        let py = rect.top() + 23.0 + 14.0 + 6.0;
+        for cue in Cue::ALL {
+            let title = t(cue.title());
+            let pw = 11.0 + 10.0 + 6.0 + text_width(ui, title, &ft) + 11.0;
+            let pr = Rect::from_min_size(pos2(x, py), vec2(pw, 28.0));
+            let playing = st.playing == Some((s.id, cue));
+            if pad(ui, pr, s.id, cue, playing, time).clicked() {
+                st.play(s.id, cue, out);
+            }
+            x += pw + 6.0;
+        }
+    }
     if resp.clicked() {
         st.choose(s.id, out);
     }
 }
 
 /// Пад одного звуку: натиснув — звучить; поки звучить — світиться бурштином і «грає» стовпчиками.
-fn pad(ui: &Ui, rect: Rect, set: &'static str, cue: Cue, playing: bool, t: f64) -> egui::Response {
+fn pad(ui: &Ui, rect: Rect, set: &'static str, cue: Cue, playing: bool, time: f64) -> egui::Response {
     let resp = ui.interact(rect, Id::unique(("voice-pad", set, cue.title())), Sense::click());
     let h = hover_t(ui, &resp);
     let p = ui.painter();
@@ -310,7 +266,7 @@ fn pad(ui: &Ui, rect: Rect, set: &'static str, cue: Cue, playing: bool, t: f64) 
     if playing {
         // три стовпчики, що «грають»
         for i in 0..3 {
-            let bh = 3.0 + 7.0 * (0.5 + 0.5 * (t * 14.0 - i as f64 * 1.1).sin()) as f32;
+            let bh = 3.0 + 7.0 * (0.5 + 0.5 * (time * 14.0 - i as f64 * 1.1).sin()) as f32;
             let x = ic.x - 4.5 + i as f32 * 3.5;
             let r = Rect::from_min_size(pos2(x, ic.y - bh / 2.0), vec2(2.0, bh));
             p.rect_filled(r, CornerRadius::same(1), Palette::SMOKE);
@@ -318,11 +274,13 @@ fn pad(ui: &Ui, rect: Rect, set: &'static str, cue: Cue, playing: bool, t: f64) 
     } else {
         p.text(ic, Align2::CENTER_CENTER, phf::PLAY, font_icon_fill(9.5), c);
     }
-    p.text(pos2(rect.left() + 11.0 + 10.0 + 6.0, rect.center().y), Align2::LEFT_CENTER, cue.title(), font_semi(12.0), c);
-    resp.on_hover_text(format!("Послухати: {}", cue.title().to_lowercase()))
+    let title = t(cue.title());
+    p.text(pos2(rect.left() + 11.0 + 10.0 + 6.0, rect.center().y), Align2::LEFT_CENTER, title, font_semi(12.0), c);
+    resp.on_hover_text(tf("Послухати: {0}", &[&crate::i18n::lower_first(title)]))
 }
 
-fn keys(ui: &mut Ui, rect: Rect) {
+/// Підказка клавіш унизу розділу.
+pub fn sounds_keys_hint(ui: &mut Ui, rect: Rect) {
     ui.painter().rect_filled(
         Rect::from_min_size(rect.min, vec2(rect.width(), 1.0)),
         CornerRadius::ZERO,
@@ -330,13 +288,13 @@ fn keys(ui: &mut Ui, rect: Rect) {
     );
     let cy = rect.top() + 12.0 + 9.0;
     let mut x = rect.left() + 30.0;
-    for (k, label) in [("↑↓", "інший набір"), ("пробіл", "послухати ще раз"), ("Esc", "закрити")] {
+    for (k, label) in [("↑↓", t("інший набір")), (t("пробіл"), t("послухати ще раз")), ("Esc", t("закрити"))] {
         x = key_hint(ui, pos2(x, cy), k, label, 7.0) + 16.0;
     }
 }
 
 /// ↑↓ — інший набір (одразу звучить), пробіл чи Enter — обрати й послухати ще раз.
-/// Викликати щокадру перед `sounds_ui`, поки вікно в фокусі. Esc обробляє власник вікна.
+/// Викликати щокадру, поки показано розділ «Звуки». Esc обробляє власник вікна.
 pub fn sounds_keys(ctx: &egui::Context, st: &mut SoundsState, out: &mut Vec<SoundsAction>) {
     use egui::{Key, Modifiers};
     if ctx.egui_wants_keyboard_input() {

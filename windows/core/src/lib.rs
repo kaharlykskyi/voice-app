@@ -1,6 +1,7 @@
 //! Voice для Windows: логіка, що не залежить від системи. Те саме, що Swift-версія для Mac,
 //! ті самі файли даних і формати. Перевірені rust-anything частини підключаються з ../../rust/*/src/port.rs.
 pub mod aai;
+pub mod cleanup;
 pub mod dictation;
 pub mod history;
 pub mod keys;

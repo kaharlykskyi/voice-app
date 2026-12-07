@@ -1,5 +1,6 @@
-// Dictation API (AssemblyAI) — модель, зроблена саме для диктовки. Звук іде на сервер уже під час запису
-// (сирий PCM у тілі одного HTTP-запиту), тож після «стоп» текст приходить за частку секунди.
+// Dictation API (AssemblyAI) — модель, зроблена саме для диктовки (англійська й російська; української вона не знає).
+// Звук іде на сервер уже під час запису (сирий PCM у тілі одного HTTP-запиту), тож після «стоп» текст приходить
+// за частку секунди.
 // Запис довший за 2 хвилини (ліміт сервера для такого режиму) іде цілим файлом після «стоп».
 // Не вдалося — App розпізнає запис файлом (AssemblyAI.swift), диктовка не губиться.
 import Foundation
@@ -19,14 +20,18 @@ enum Engine: String {
 private let dictationHost = "https://dictation.assemblyai.com"
 /// Дослівний текст: їхнє переписування мовною моделлю («fast» — найшвидше) викидає «окей» і подібне, його не беремо.
 /// Підказку словника теж не шлемо: на записах вона вписувала терміни туди, де їх не казали; словник діє замінами.
-private let dictationConfig = #"{"language_codes": ["ru"], "rewrite_mode": "fast", "sample_rate": 16000, "channels": 1}"#
+/// Мова — "en" чи "ru" (усе, що не "en", — російська).
+private func dictationConfig(_ language: String) -> String {
+    let code = language == "en" ? "en" : "ru"
+    return #"{"language_codes": [""# + code + #""], "rewrite_mode": "fast", "sample_rate": 16000, "channels": 1}"#
+}
 
 /// Скільки чекати цілий файл: довгий запис і вантажиться довше.
 func dictationDeadline(_ audioS: Double) -> Double { 8 + audioS / 10 }
 
-private func multipartHead(_ boundary: String, audioType: String) -> Data {
+private func multipartHead(_ boundary: String, audioType: String, language: String) -> Data {
     Data(("--\(boundary)\r\nContent-Disposition: form-data; name=\"config\"\r\nContent-Type: application/json\r\n\r\n"
-        + dictationConfig + "\r\n--\(boundary)\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"voice\"\r\n"
+        + dictationConfig(language) + "\r\n--\(boundary)\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"voice\"\r\n"
         + "Content-Type: \(audioType)\r\n\r\n").utf8)
 }
 
@@ -51,10 +56,11 @@ private func dictationAnswer(_ data: Data?, code: Int, error: Error?) -> (text: 
     return (text.trimmingCharacters(in: .whitespacesAndNewlines), nil)
 }
 
-/// Готовий запис одним запитом (до 20 хвилин).
-func dictate(_ wav: Data, key: String, timeout: Double, done: @escaping (_ text: String?, _ why: String?) -> Void) {
+/// Готовий запис одним запитом (до 20 хвилин). `language` — "en" чи "ru".
+func dictate(_ wav: Data, key: String, language: String, timeout: Double,
+             done: @escaping (_ text: String?, _ why: String?) -> Void) {
     let b = "voice-" + UUID().uuidString
-    var body = multipartHead(b, audioType: "audio/wav")
+    var body = multipartHead(b, audioType: "audio/wav", language: language)
     body.append(wav)
     body.append(multipartTail(b))
     api.uploadTask(with: dictationRequest("/v1/transcribe", key: key, boundary: b, timeout: timeout), from: body) { data, resp, error in
@@ -69,6 +75,7 @@ final class LiveDictation: NSObject, URLSessionDataDelegate {
     /// Ліміт сервера для звуку, що надходить під час запису, — 120 с; беремо із запасом.
     static let maxSeconds = 115.0
     let key: String
+    let language: String                // "en" чи "ru"
 
     private let boundary = "voice-" + UUID().uuidString
     private let wq = DispatchQueue(label: "voice.dictation.write")
@@ -89,12 +96,13 @@ final class LiveDictation: NSObject, URLSessionDataDelegate {
     private var overflowed = false
 
     /// Звук, що прийде до `start()`, чекає в буфері.
-    init(key: String) {
+    init(key: String, language: String) {
         self.key = key
+        self.language = language
         super.init()
         Stream.getBoundStreams(withBufferSize: 1 << 16, inputStream: &input, outputStream: &output)
         output?.open()
-        pending = multipartHead(boundary, audioType: "audio/pcm")
+        pending = multipartHead(boundary, audioType: "audio/pcm", language: language)
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = Self.maxSeconds + 60     // відповідь — лише після «стоп»; чекання після нього — у finish
         let dq = OperationQueue()

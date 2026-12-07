@@ -412,6 +412,10 @@ pub struct BarModel {
     w_to: f32,
     w_at: f64,
     fonts: Arc<Fonts>,
+    /// підпис стану «вставлено» мовою інтерфейсу (типово [`DONE_TITLE`])
+    pub done_title: String,
+    /// підпис стану «розпізнаю» мовою інтерфейсу, без крапок (типово [`TRANSCRIBING_TITLE`])
+    pub transcribing_title: String,
 }
 
 impl Default for BarModel {
@@ -453,6 +457,8 @@ impl BarModel {
             w_to: 200.0,
             w_at: 0.0,
             fonts,
+            done_title: DONE_TITLE.into(),
+            transcribing_title: TRANSCRIBING_TITLE.into(),
         }
     }
 
@@ -551,14 +557,18 @@ impl BarModel {
         let tw = |s: &str, w: Weight| self.fonts.text_width(s, w, TEXT_SIZE).ceil();
         match s {
             BarState::Recording => style.recording_width(),
-            BarState::Transcribing => 168.0,
+            // довший підпис іншою мовою — капсула ширша (з місцем для трьох крапок)
+            BarState::Transcribing => {
+                let title = format!("{}...", self.transcribing_title);
+                (52.0 + tw(&title, Weight::Semibold) + 20.0).clamp(168.0, 420.0)
+            }
             BarState::Done(d) => {
                 let detail = if d.is_empty() {
                     0.0
                 } else {
                     5.0 + tw(&format!("· {d}"), Weight::Regular)
                 };
-                (44.0 + tw(DONE_TITLE, Weight::Semibold) + detail + 18.0).clamp(150.0, 420.0)
+                (44.0 + tw(&self.done_title, Weight::Semibold) + detail + 18.0).clamp(150.0, 420.0)
             }
             BarState::Message { title, detail, .. } => {
                 let detail = detail

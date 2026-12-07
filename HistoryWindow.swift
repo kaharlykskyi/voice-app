@@ -59,39 +59,35 @@ func visibleEntries(_ store: HistoryStore, _ ui: HistoryUI) -> [Entry] {
     }
 }
 
+/// Дати мовою інтерфейсу (DateText у I18n.swift); час — 24-годинний усюди.
 enum Fmt {
     static let time: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return f
     }()
-    static let day: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "uk_UA")
-        f.dateFormat = "EEEE, d MMMM"
-        return f
-    }()
-    static let shortDay: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "uk_UA")
-        f.dateFormat = "d MMMM"
-        return f
-    }()
 
+    /// «Сьогодні», «Вчора», «Понеділок, 7 грудня» / «Monday, December 7».
     static func dayTitle(_ d: Date) -> String {
         let cal = Calendar.current
-        if cal.isDateInToday(d) { return "Сьогодні" }
-        if cal.isDateInYesterday(d) { return "Вчора" }
-        let s = day.string(from: d)
+        if cal.isDateInToday(d) { return T("Сьогодні") }
+        if cal.isDateInYesterday(d) { return T("Вчора") }
+        let s = DateText.format(d, uk: "EEEE, d MMMM", en: "EEEE, MMMM d")
         return s.prefix(1).uppercased() + s.dropFirst()
     }
 
     /// «Сьогодні о 14:57», «Вчора о 09:12», «10 листопада о 12:00».
     static func when(_ d: Date) -> String {
         let cal = Calendar.current
-        let day = cal.isDateInToday(d) ? "Сьогодні" : cal.isDateInYesterday(d) ? "Вчора" : shortDay.string(from: d)
-        return "\(day) о \(time.string(from: d))"
+        let day = cal.isDateInToday(d) ? T("Сьогодні") : cal.isDateInYesterday(d) ? T("Вчора")
+            : DateText.format(d, uk: "d MMMM", en: "MMMM d")
+        return T("{0} о {1}", day, time.string(from: d))
     }
+}
+
+/// «Не розпізналось: немає зв'язку» — причину збою в історії збережено українською, тут — мовою інтерфейсу.
+func failedLine(_ e: Entry) -> String {
+    T("Не розпізналось: {0}", T(e.error ?? "невідома причина").lowercased())
 }
 
 // MARK: - Відбитки голосу
@@ -155,6 +151,7 @@ struct HistoryView: View {
     @ObservedObject var store: HistoryStore
     @ObservedObject var ui: HistoryUI
     @ObservedObject var waves: Waveforms
+    @ObservedObject private var l10n = L10n.shared
     var actions: HistoryActions
     var triggerTitle: String
     var snapshot = false
@@ -177,6 +174,7 @@ struct HistoryView: View {
                     }
                 }
         }
+        .id(l10n.lang)                                           // інша мова — перемалювати все
         .background(StudioBackdrop(solid: snapshot))
         .ignoresSafeArea(edges: .top)
         .frame(minWidth: 780, minHeight: 500)
@@ -233,8 +231,8 @@ private struct Sidebar: View {
                 .padding(.top, 10)
                 .padding(.bottom, 6)
             if list.isEmpty {
-                Text(ui.query.isEmpty ? (ui.onlyFailed ? "Нерозпізнаних записів немає." : "Поки що порожньо.")
-                                      : "За «\(ui.query)» нічого не знайшлося.")
+                Text(ui.query.isEmpty ? (ui.onlyFailed ? T("Нерозпізнаних записів немає.") : T("Поки що порожньо."))
+                                      : T("За «{0}» нічого немає.", ui.query))
                     .font(.system(size: 13))
                     .foregroundColor(Palette.ash.color)
                     .padding(.horizontal, 22)
@@ -265,7 +263,7 @@ private struct Sidebar: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: 6) {
             BackButton { actions.back() }                       // закрити вікно і повернутися в панель Voice
-            Text("Історія")
+            Text(T("Історія"))
                 .font(.system(size: 30, weight: .semibold, design: .serif))
                 .foregroundColor(Palette.paper.color)
                 .padding(.top, 4)
@@ -278,14 +276,12 @@ private struct Sidebar: View {
 
     private var summary: String {
         let today = store.entries.filter { $0.status != .discarded && Calendar.current.isDateInToday($0.ts) }
-        guard !today.isEmpty else { return "Сьогодні ще нічого. Двічі натисни \(triggerTitle) і говори." }
+        guard !today.isEmpty else { return T("Сьогодні ще нічого. Двічі натисни {0} і говори.", T(triggerTitle)) }
         let n = today.count
         let w = today.reduce(0) { $0 + $1.words }
         let s = today.reduce(0.0) { $0 + $1.audioS }
-        let nb = "\u{00A0}"                                     // число не відривається від слова
-        let voice = s < 60 ? "\(Int(s))\(nb)с голосу" : "\(Int((s / 60).rounded()))\(nb)хв голосу"
-        let words = wordsText(w).replacingOccurrences(of: " слов", with: "\(nb)слов").replacingOccurrences(of: " слів", with: "\(nb)слів")
-        return "Сьогодні \(n)\(nb)\(uaPlural(n, "диктовка", "диктовки", "диктовок")), \(words) і \(voice)."
+        let voice = s < 60 ? T("{0} с голосу", Int(s)) : T("{0} хв голосу", Int((s / 60).rounded()))
+        return T("Сьогодні {0}, {1} і {2}.", numbered(n, "диктовка", "диктовки", "диктовок"), wordsLabel(w), nb(voice))
     }
 
     private var search: some View {
@@ -294,10 +290,10 @@ private struct Sidebar: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Palette.ash.color)
             if snapshot {
-                Text("Знайти в диктовках").font(.system(size: 13)).foregroundColor(Palette.ash.color.opacity(0.8))
+                Text(T("Знайти в диктовках")).font(.system(size: 13)).foregroundColor(Palette.ash.color.opacity(0.8))
                 Spacer(minLength: 0)
             } else {
-                TextField("Знайти в диктовках", text: $ui.query)
+                TextField(T("Знайти в диктовках"), text: $ui.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .foregroundColor(Palette.paper.color)
@@ -307,7 +303,7 @@ private struct Sidebar: View {
                     Button { ui.query = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain)
                         .foregroundColor(Palette.ash.color)
-                        .help("Очистити пошук")
+                        .help(T("Очистити пошук"))
                 }
             }
         }
@@ -340,8 +336,8 @@ private struct Sidebar: View {
 
     private var keysHint: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) { KeyCap(text: "⌃⌥V"); Text("вставити останнє будь-де") }
-            HStack(spacing: 8) { KeyCap(text: "⌃⌥C"); Text("скопіювати останнє") }
+            HStack(spacing: 8) { KeyCap(text: "⌃⌥V"); Text(T("вставити останнє")) }
+            HStack(spacing: 8) { KeyCap(text: "⌃⌥C"); Text(T("скопіювати останнє")) }
         }
         .font(.system(size: 11.5))
         .foregroundColor(Palette.ash.color)
@@ -376,9 +372,9 @@ private struct FilterSwitch: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            item("Усі", all, selected: !ui.onlyFailed) { ui.onlyFailed = false }
+            item(T("Усі"), all, selected: !ui.onlyFailed) { ui.onlyFailed = false }
             if failed > 0 || ui.onlyFailed {
-                item("Не розпізнались", failed, selected: ui.onlyFailed) { ui.onlyFailed = true }
+                item(T("Не розпізнались"), failed, selected: ui.onlyFailed) { ui.onlyFailed = true }
             }
             Spacer(minLength: 0)
         }
@@ -428,7 +424,7 @@ private struct TakeRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     AppIconView(bundle: e.appBundle).frame(width: 14, height: 14)
-                    Text(e.appName ?? "Невідома програма")
+                    Text(e.appName ?? T("Невідома програма"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Palette.paper.color.opacity(0.9))
                         .lineLimit(1)
@@ -476,12 +472,12 @@ private struct TakeRow: View {
 
     private var statusLine: String {
         switch e.status {
-        case .recording: return "Іде запис…"
-        case .transcribing: return "Розпізнаю…"
-        case .failed: return "Не розпізналось: \((e.error ?? "невідома причина").lowercased())"
-        case .cancelled: return "Скасовано, звук збережено"
-        case .empty: return "Тиша — слів не почуто"
-        default: return "Без тексту"
+        case .recording: return T("Іде запис…")
+        case .transcribing: return T("Розпізнаю…")
+        case .failed: return failedLine(e)
+        case .cancelled: return T("Скасовано, запис збережено")
+        case .empty: return T("Нічого не почуто")
+        default: return T("Без тексту")
         }
     }
 }
@@ -597,17 +593,17 @@ private struct DetailPane: View {
     }
 
     private func headline(_ e: Entry) -> String {
-        let app = e.appName ?? "програму"
+        let app = e.appName ?? T("програму")
         switch e.status {
-        case .pasted: return "Вставлено в «\(app)»"
-        case .copied: return "Скопійовано в буфер"
-        case .ready: return "Розпізнано пізніше, коли з'явився зв'язок"
-        case .failed: return "Не розпізналось: \((e.error ?? "невідома причина").lowercased())"
-        case .empty: return "Тиша — слів не почуто"
-        case .cancelled: return "Скасовано"
-        case .recording: return "Іде запис…"
-        case .transcribing: return "Розпізнаю…"
-        case .discarded: return "Відкинуто"
+        case .pasted: return T("Вставлено в «{0}»", app)
+        case .copied: return T("Скопійовано в буфер")
+        case .ready: return T("Розпізнано пізніше")
+        case .failed: return failedLine(e)
+        case .empty: return T("Нічого не почуто")
+        case .cancelled: return T("Скасовано")
+        case .recording: return T("Іде запис…")
+        case .transcribing: return T("Розпізнаю…")
+        case .discarded: return T("Відкинуто")
         }
     }
 
@@ -653,25 +649,25 @@ private struct DetailPane: View {
     private func explain(_ e: Entry) -> (String, String) {
         switch e.status {
         case .failed:
-            let auto = e.retryable ? " Коли з'явиться зв'язок, Voice спробує сам." : ""
-            return ("Текст не вийшов, але звук на місці.", "Натисни «Спробувати ще», щоб розпізнати запис знову.\(auto)")
+            let auto = e.retryable ? " " + T("Voice спробує сам, коли буде зв'язок.") : ""
+            return (T("Не розпізналось, але запис є."), T("Натисни «Спробувати ще».") + auto)
         case .cancelled:
-            return e.hasAudio ? ("Ти скасував цей запис.", "Звук збережено — його можна розпізнати.")
-                              : ("Ти скасував цей запис.", "Звуку не збереглося.")
+            return e.hasAudio ? (T("Запис скасовано."), T("Його можна розпізнати."))
+                              : (T("Запис скасовано."), T("Запис не збережено."))
         case .empty:
-            return ("У цьому записі тиша.", "Мікрофон нічого не почув — перевір, чи правильний вибрано в налаштуваннях звуку.")
+            return (T("У записі тиша."), T("Перевір мікрофон у налаштуваннях звуку."))
         case .recording:
-            return ("Слухаю…", "Натисни правий Shift ще раз, щоб закінчити.")
+            return (T("Слухаю…"), T("Натисни {0} ще раз, щоб закінчити.", T(triggerTitle)))
         case .transcribing:
-            return ("Перетворюю голос на текст…", "Зазвичай це 2–5 секунд.")
+            return (T("Розпізнаю…"), T("Зазвичай 2-5 с."))
         default:
-            return ("Тексту немає.", "")
+            return (T("Тексту немає."), "")
         }
     }
 
     private func facts(_ e: Entry) -> String {
-        var s = "\(wordsText(e.words)), \(Int(e.audioS.rounded())) с голосу."
-        if let ms = e.totalMs { s += " Розпізнано за \(ua1(Double(ms) / 1000)) с." }
+        var s = T("{0}, {1} с голосу.", wordsLabel(e.words), Int(e.audioS.rounded()))
+        if let ms = e.totalMs { s += " " + T("Розпізнано за {0} с.", num1(Double(ms) / 1000)) }
         return s
     }
 }
@@ -755,7 +751,7 @@ private struct PlayButton: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .help(playing ? "Пауза (пробіл)" : "Прослухати (пробіл)")
+        .help(playing ? T("Пауза (пробіл)") : T("Прослухати (пробіл)"))
         .onHover { hover = $0 }
     }
 }
@@ -809,19 +805,19 @@ private struct ActionBar: View {
     var body: some View {
         HStack(spacing: 10) {
             if e.hasText {
-                PrimaryButton(title: "Копіювати", key: "⌘C", icon: "doc.on.doc") { actions.copy(e) }
+                PrimaryButton(title: T("Копіювати"), key: "⌘C", icon: "doc.on.doc") { actions.copy(e) }
             } else if e.hasAudio && (e.status == .failed || e.status == .cancelled) {
-                PrimaryButton(title: retrying ? "Розпізнаю…" : "Спробувати ще", key: nil, icon: "arrow.clockwise") {
+                PrimaryButton(title: retrying ? T("Розпізнаю…") : T("Спробувати ще"), key: nil, icon: "arrow.clockwise") {
                     if !retrying { actions.retry(e) }
                 }
             }
             if e.hasText && e.hasAudio && !e.busy {
-                GhostButton(title: retrying ? "Розпізнаю…" : "Розпізнати ще раз", icon: "arrow.clockwise") {
+                GhostButton(title: retrying ? T("Розпізнаю…") : T("Розпізнати ще раз"), icon: "arrow.clockwise") {
                     if !retrying { actions.retry(e) }
                 }
             }
             if e.hasAudio && !e.busy {
-                GhostButton(title: "Показати файл", icon: "folder") { actions.reveal(e) }
+                GhostButton(title: T("Показати файл"), icon: "folder") { actions.reveal(e) }
             }
             Spacer(minLength: 0)
         }
@@ -923,11 +919,11 @@ private struct EmptyStudio: View {
     var body: some View {
         VStack(spacing: 16) {
             WaveGlyph(animated: false).frame(width: 110, height: 52)
-            Text(isEmpty ? "Тут будуть твої диктовки" : "Обери диктовку ліворуч")
+            Text(isEmpty ? T("Тут будуть твої диктовки") : T("Обери диктовку ліворуч"))
                 .font(.system(size: 24, weight: .semibold, design: .serif))
                 .foregroundColor(Palette.paper.color)
             if isEmpty {
-                Text("Двічі натисни \(triggerTitle), говори, а тоді натисни його ще раз.")
+                Text(T("Двічі натисни {0} і говори.", T(triggerTitle)))
                     .font(.system(size: 13.5))
                     .foregroundColor(Palette.ash.color)
             }
@@ -1143,7 +1139,9 @@ final class Playback: NSObject, AVAudioPlayerDelegate {
 /// Звичайне вікно, але Esc і ⌘W закривають його, а ⌘V/⌘X/⌘A працюють у пошуку
 /// (у програми без головного меню цих команд інакше немає).
 final class HistoryWindow: NSWindow {
-    override func cancelOperation(_ sender: Any?) { close() }
+    /// Esc закриває вікно (крім вікна першого ключа: там закрити = вийти з Voice).
+    var closesOnEscape = true
+    override func cancelOperation(_ sender: Any?) { if closesOnEscape { close() } }
 
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         let mods = e.modifierFlags.intersection([.command, .shift, .option, .control])
@@ -1189,6 +1187,7 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
     func show(activate: Bool = true) {
         if window == nil { build() }
         host?.rootView = makeView()
+        window?.title = T("Історія")
         if activate {
             NSApp.activate(ignoringOtherApps: true)
             window?.makeKeyAndOrderFront(nil)
@@ -1219,7 +1218,7 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
         let w = HistoryWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 640),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
-        w.title = "Voice — історія"
+        w.title = T("Історія")
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
         w.isMovableByWindowBackground = true
@@ -1271,7 +1270,7 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
                 let before = NSPasteboard.general.changeCount
                 NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil)
                 if NSPasteboard.general.changeCount != before {
-                    self.ui.flash("Скопійовано виділене")
+                    self.ui.flash(T("Скопійовано виділене"))
                 } else if let s = self.selected {
                     self.actions.copy(s)
                 }

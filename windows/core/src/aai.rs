@@ -175,14 +175,16 @@ fn pipeline(wav: &[u8], key: &str, terms: &[String], language: &str, out: &mut O
 
     t = mono_now();
     // мова — та, що обрана в налаштуваннях (без автовизначення: воно плутало українську з російською)
-    let job = json!({
+    let mut job = json!({
         "audio_url": audio_url,
         "speech_models": ["universal-2"],
-        "language_code": if language == "ru" { "ru" } else { "uk" },
+        "language_code": language_code(language),
     });
     // Підказку словника (keyterms_prompt) universal-2 приймає лише для англійської — на українській і російській
     // це помилка 400. Словник однаково діє: заміни робляться після розпізнавання.
-    let _ = terms;
+    if language_code(language) == "en" && !terms.is_empty() {
+        job["keyterms_prompt"] = json!(terms);
+    }
     let body = job.to_string();
     let c = send(
         agent()
@@ -238,6 +240,15 @@ fn pipeline(wav: &[u8], key: &str, terms: &[String], language: &str, out: &mut O
                 }
             }
         }
+    }
+}
+
+/// Код мови для AssemblyAI: "uk" (типово), "en" чи "ru".
+pub fn language_code(language: &str) -> &'static str {
+    match language {
+        "en" => "en",
+        "ru" => "ru",
+        _ => "uk",
     }
 }
 
