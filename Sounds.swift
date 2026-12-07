@@ -2,8 +2,8 @@
 // У кожному наборі чотири звуки: старт — дві ноти вгору, стоп — дві вниз, помилка — дві низькі,
 // скасування — один тихий. Спільне для всіх: м'яка атака, нота «відпускається» (не тягнеться),
 // трохи простору (реверберація), стерео (канали ледь розходяться за висотою).
-import AppKit
-import AVFoundation
+// Тут лише синтез (WAV у пам'яті); програє їх клас Sounds у SoundsPlayer.swift.
+import Foundation
 
 enum Cue: String, CaseIterable {
     case start, stop, error, cancel
@@ -51,103 +51,12 @@ enum SoundSet: String, CaseIterable {
     }
 }
 
-final class Sounds {
-    private(set) var set: SoundSet = .warm
-    var volume: Double = 0.8 { didSet { applyVolume() } }
-    private var players: [Cue: AVAudioPlayer] = [:]
-    private var system: [Cue: NSSound] = [:]
-    private var auditionPlayer: AVAudioPlayer?
-    private var auditionSound: NSSound?
-    private var cache: [String: Data] = [:]
-    private var previewWork: DispatchWorkItem?
-    private static let systemNames: [Cue: String] = [.start: "Tink", .stop: "Pop", .error: "Basso", .cancel: "Purr"]
+// MARK: - Що саме звучить
 
-    init(set: SoundSet, volume: Double) {
-        self.volume = volume
-        use(set)
-    }
-
-    func use(_ s: SoundSet) {
-        set = s
-        players = [:]
-        system = [:]
-        switch s {
-        case .off:
-            break
-        case .system:
-            for (c, n) in Self.systemNames {
-                if let snd = NSSound(named: NSSound.Name(n)) { system[c] = snd }
-            }
-        default:
-            for c in Cue.allCases {
-                guard let p = try? AVAudioPlayer(data: data(c, s), fileTypeHint: AVFileType.wav.rawValue) else { continue }
-                p.prepareToPlay()
-                players[c] = p
-            }
-        }
-        applyVolume()
-    }
-
-    private func applyVolume() {
-        players.values.forEach { $0.volume = Float(0.8 * volume) }
-        system.values.forEach { $0.volume = Float(0.6 * volume) }
-    }
-
-    func play(_ c: Cue) {
-        if let p = players[c] {
-            p.stop()
-            p.currentTime = 0
-            p.play()
-        } else if let snd = system[c] {
-            snd.stop()
-            snd.play()
-        }
-    }
-
-    /// Почути будь-який звук будь-якого набору (для вікна «Звуки»). Повертає тривалість.
-    @discardableResult
-    func audition(_ s: SoundSet, _ c: Cue) -> Double {
-        auditionPlayer?.stop()
-        auditionSound?.stop()
-        switch s {
-        case .off:
-            return 0
-        case .system:
-            guard let name = Self.systemNames[c], let snd = NSSound(named: NSSound.Name(name)) else { return 0 }
-            snd.volume = Float(0.6 * volume)
-            snd.play()
-            auditionSound = snd
-            return snd.duration
-        default:
-            guard let p = try? AVAudioPlayer(data: data(c, s), fileTypeHint: AVFileType.wav.rawValue) else { return 0 }
-            p.volume = Float(0.8 * volume)
-            p.play()
-            auditionPlayer = p
-            return p.duration
-        }
-    }
-
-    /// Показати набір: старт, за мить — стоп.
-    func preview(_ s: SoundSet? = nil) {
-        previewWork?.cancel()
-        let target = s ?? set
-        audition(target, .start)
-        let w = DispatchWorkItem { [weak self] in self?.audition(target, .stop) }
-        previewWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75, execute: w)
-    }
-
-    private func data(_ c: Cue, _ s: SoundSet) -> Data {
-        let key = s.rawValue + "." + c.rawValue
-        if let d = cache[key] { return d }
-        let d = Self.wav(c, s)
-        cache[key] = d
-        return d
-    }
-
-    // MARK: - Що саме звучить
-
-    static func wav(_ c: Cue, _ s: SoundSet) -> Data {
+extension SoundSet {
+    /// WAV звуку `c` цього набору (48 кГц, стерео, 16 біт).
+    func wav(_ c: Cue) -> Data {
+        let s = self
         let A3 = 220.0, F3 = 174.61, Cs3 = 138.59, E3 = 164.81
         let D4 = 293.66, Ds4 = 311.13, E4 = 329.63, Cs4 = 277.18, F4 = 349.23, G4 = 392.0, As3 = 233.08
         let A4 = 440.0, C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46, G5 = 783.99, A5 = 880.0
@@ -514,4 +423,12 @@ private struct Synth {
         pcm.withUnsafeBytes { d.append(contentsOf: $0) }
         return d
     }
+}
+
+// MARK: - Вхід для перевірки порту на Rust (rust/sounds-rs)
+
+/// WAV звуку `cue` набору `set` (rawValue) у base64; невідомий набір чи звук — "".
+func soundWAVBase64(_ set: String, _ cue: String) -> String {
+    guard let s = SoundSet(rawValue: set), let c = Cue(rawValue: cue) else { return "" }
+    return s.wav(c).base64EncodedString()
 }

@@ -1,0 +1,59 @@
+{"fn": "parseUsd", "args": ["$49.72 credits remaining"]}
+{"fn": "parseUsd", "args": ["49,72"]}
+{"fn": "parseUsd", "args": ["Залишок: $12,5"]}
+{"fn": "parseUsd", "args": ["Balance: $1,234.56"]}
+{"fn": "parseUsd", "args": ["  50  "]}
+{"fn": "parseUsd", "args": ["abc"]}
+{"fn": "parseUsd", "args": [""]}
+{"fn": "parseUsd", "args": ["0.5"]}
+{"fn": "parseUsd", "args": [".5"]}
+{"fn": "parseUsd", "args": ["5."]}
+{"fn": "parseUsd", "args": ["1e5"]}
+{"fn": "parseUsd", "args": ["١٢٣"]}
+{"fn": "parseUsd", "args": ["12٫5"]}
+{"fn": "parseUsd", "args": ["５０"]}
+{"fn": "parseUsd", "args": ["１２.５"]}
+{"fn": "parseUsd", "args": ["−5"]}
+{"fn": "parseUsd", "args": ["-5"]}
+{"fn": "parseUsd", "args": ["$0.00"]}
+{"fn": "parseUsd", "args": ["999999999999999999999999.5"]}
+{"fn": "parseUsd", "args": ["0001,250"]}
+{"fn": "parseUsd", "args": ["$ 49 . 72"]}
+{"fn": "parseUsd", "args": ["49.72.10"]}
+{"fn": "parseUsd", "args": ["ціна 3,5 і 4,5"]}
+{"fn": "parseUsd", "args": ["${\"usd\": 7.5}"]}
+{"fn": "usd", "args": [49.8]}
+{"fn": "usd", "args": [50.0]}
+{"fn": "usd", "args": [0.004]}
+{"fn": "usd", "args": [0.005]}
+{"fn": "usd", "args": [0.0049999]}
+{"fn": "usd", "args": [0.0]}
+{"fn": "usd", "args": [-1.0]}
+{"fn": "usd", "args": [0.62]}
+{"fn": "usd", "args": [0.15]}
+{"fn": "usd", "args": [49.995]}
+{"fn": "usd", "args": [12.345]}
+{"fn": "usd", "args": [1000000000000000.0]}
+{"fn": "usd", "args": [-0.001]}
+{"fn": "usd", "args": [0.01]}
+{"fn": "usd", "args": [3.14159]}
+{"fn": "usd", "args": [49.72]}
+{"fn": "usd", "args": [1e+20]}
+{"fn": "usd", "args": [-0.5]}
+{"fn": "usd", "args": [0.125]}
+{"fn": "usd", "args": [2.675]}
+{"fn": "spokenTime", "args": [45.0]}
+{"fn": "spokenTime", "args": [754.0]}
+{"fn": "spokenTime", "args": [7980.0]}
+{"fn": "spokenTime", "args": [59.5]}
+{"fn": "spokenTime", "args": [59.4]}
+{"fn": "spokenTime", "args": [3600.0]}
+{"fn": "spokenTime", "args": [3599.6]}
+{"fn": "spokenTime", "args": [0.0]}
+{"fn": "spokenTime", "args": [-5.0]}
+{"fn": "spokenTime", "args": [-0.4]}
+{"fn": "spokenTime", "args": [86400.0]}
+{"fn": "spokenTime", "args": [10000000.0]}
+{"fn": "spokenTime", "args": [119.5]}
+{"fn": "spokenTime", "args": [3540.0]}
+{"fn": "spokenTime", "args": [36000.0]}

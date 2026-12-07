@@ -1,6 +1,6 @@
 # Випуск: поставити мітку версії — і GitHub сам збере програми й викладе їх у Releases.
 #   git tag v1.0.0 && git push origin v1.0.0
-# Mac — Voice-macOS.dmg. Windows додамо сюди ж окремою задачею (Voice-Windows-Setup.exe).
+# Mac — Voice-macOS.dmg, Windows — Voice-Windows-Setup.exe (windows/, Rust).
 # Сталий підпис Mac (щоб дозволи не злітали після оновлень) — із секретів VOICE_CERT_P12 і VOICE_CERT_PASSWORD;
 # без них збірка однаково пройде, лише з підписом ad-hoc.
 name: release
@@ -31,8 +31,36 @@ jobs:
           name: mac
           path: dist/Voice-macOS.dmg
 
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: cargo --version
+      - name: Tests
+        working-directory: windows
+        run: cargo test -p voice-core
+      - name: Build Voice.exe
+        working-directory: windows
+        run: cargo build --release -p voice
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build Voice-Windows-Setup.exe
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $v = "$env:GITHUB_REF_NAME".TrimStart('v')
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$v" installer\voice.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/dist/Voice-Windows-Setup.exe
+
   publish:
-    needs: [mac]
+    needs: [mac, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

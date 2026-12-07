@@ -113,3 +113,27 @@ enum Hallucinations {
         return (rest.trimmingCharacters(in: .whitespacesAndNewlines), removed)
     }
 }
+
+// MARK: - Входи для перевірки порту на Rust (rust/silence-rs): прості типи замість структур
+
+/// Секунди голосу між t0 і t1 (t1 = nil — до кінця), як `VoiceActivity(samples:ignoreFirst:).voiced(t0, t1)`.
+func vadVoiced(_ samples: [Int16], _ ignoreFirst: Double, _ t0: Double, _ t1: Double?) -> Double {
+    VoiceActivity(samples: samples, ignoreFirst: ignoreFirst).voiced(t0, t1 ?? .infinity)
+}
+
+/// Частка голосу в проміжку, як `VoiceActivity.voicedShare`.
+func vadVoicedShare(_ samples: [Int16], _ ignoreFirst: Double, _ t0: Double, _ t1: Double) -> Double {
+    VoiceActivity(samples: samples, ignoreFirst: ignoreFirst).voicedShare(t0, t1)
+}
+
+/// Слова тексту так, як їх порівнює `Hallucinations.clean`.
+func hallucinationTokens(_ s: String) -> [String] { Hallucinations.tokens(s) }
+
+/// `Hallucinations.clean`: слова — трьома масивами (текст, початок, кінець), голос — із відліків (nil — без VAD).
+/// Повертає [текст, скільки слів прибрано].
+func cleanHallucinations(_ text: String, _ words: [String], _ starts: [Double], _ ends: [Double],
+                         _ samples: [Int16]?, _ ignoreFirst: Double) -> [String] {
+    let w = zip(words, zip(starts, ends)).map { Word(text: $0.0, start: $0.1.0, end: $0.1.1) }
+    let r = Hallucinations.clean(text, words: w, vad: samples.map { VoiceActivity(samples: $0, ignoreFirst: ignoreFirst) })
+    return [r.text, String(r.removed)]
+}

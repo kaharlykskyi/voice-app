@@ -1,0 +1,5 @@
+module VocabularyRsNative {
+    header "rust_anything.h"
+    link "vocabulary_rs"
+    export *
+}

@@ -1,0 +1,33 @@
+{"fn": "tidyText", "args": ["ну э-э давай начнём с того что API у нас медленный"]}
+{"fn": "tidyText", "args": ["это язык э-э. потом посмотрим"]}
+{"fn": "tidyText", "args": ["это язык, э-э. потом посмотрим"]}
+{"fn": "tidyText", "args": ["так, эм, мы думали; э-э. дальше"]}
+{"fn": "tidyText", "args": ["мм, я не уверен. ааа нет. а-а-а, вспомнил"]}
+{"fn": "tidyText", "args": ["Э-Э-Э. ЭМ. ММ! А-А?"]}
+{"fn": "tidyText", "args": ["е-е-е ну ладно э… хорошо"]}
+{"fn": "tidyText", "args": ["окей. ну и что? «да» ответил он. (это важно) и всё"]}
+{"fn": "tidyText", "args": ["привіт. як справи? все добре! дякую…"]}
+{"fn": "tidyText", "args": ["вона сказала: «так.» і пішла"]}
+{"fn": "tidyText", "args": ["перше речення.друге без пробілу. третє"]}
+{"fn": "tidyText", "args": ["123 рубля. 45 копеек! ок"]}
+{"fn": "tidyText", "args": ["э-э"]}
+{"fn": "tidyText", "args": ["э-э."]}
+{"fn": "tidyText", "args": [". э-э."]}
+{"fn": "tidyText", "args": ["слово, э-э; ещё"]}
+{"fn": "tidyText", "args": ["э́-э вот так"]}
+{"fn": "tidyText", "args": ["ну э-э да"]}
+{"fn": "tidyText", "args": ["...а потом? ну, э-э, всё"]}
+{"fn": "tidyText", "args": ["«э-э.» конец"]}
+{"fn": "tidyText", "args": ["ǅemal ǆ ß straße. ﬁnal σίσυφος ΣΑΣ. i̇stanbul"]}
+{"fn": "tidyText", "args": ["́а тут наголос. 'quoted.' \"двойные.\" [скобки.] далее"]}
+{"fn": "tidyText", "args": ["эмм-м. мм-м. эм-м э-м-м"]}
+{"fn": "tidyText", "args": ["е-е. ееее. е. э"]}
+{"fn": "tidyText", "args": ["First sentence. second one? third! fourth… fifth"]}
+{"fn": "tidyText", "args": ["  багато   пробілів \t і \n рядків  "]}
+{"fn": "dictationDeadline", "args": [0.0]}
+{"fn": "dictationDeadline", "args": [0.3]}
+{"fn": "dictationDeadline", "args": [12.5]}
+{"fn": "dictationDeadline", "args": [60.0]}
+{"fn": "dictationDeadline", "args": [115.0]}
+{"fn": "dictationDeadline", "args": [600.0]}
+{"fn": "dictationDeadline", "args": [1200.0]}

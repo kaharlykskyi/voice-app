@@ -1,0 +1,174 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "Silence.swift",
+  "language": "swift",
+  "kind": "ffi",
+  "crate_name": "silence-rs",
+  "exports": [
+    {
+      "name": "vadVoiced",
+      "file": "Silence.swift",
+      "line": 120,
+      "params": [
+        {
+          "name": "samples",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[Int16]"
+        },
+        {
+          "name": "ignoreFirst",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        },
+        {
+          "name": "t0",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        },
+        {
+          "name": "t1",
+          "ts_type": "number | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double?"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Double",
+      "prototype": "func vadVoiced(_ samples: [Int16], _ ignoreFirst: Double, _ t0: Double, _ t1: Double?) -> Double"
+    },
+    {
+      "name": "vadVoicedShare",
+      "file": "Silence.swift",
+      "line": 125,
+      "params": [
+        {
+          "name": "samples",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[Int16]"
+        },
+        {
+          "name": "ignoreFirst",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        },
+        {
+          "name": "t0",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        },
+        {
+          "name": "t1",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Double",
+      "prototype": "func vadVoicedShare(_ samples: [Int16], _ ignoreFirst: Double, _ t0: Double, _ t1: Double) -> Double"
+    },
+    {
+      "name": "hallucinationTokens",
+      "file": "Silence.swift",
+      "line": 130,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "[String]",
+      "prototype": "func hallucinationTokens(_ s: String) -> [String]"
+    },
+    {
+      "name": "cleanHallucinations",
+      "file": "Silence.swift",
+      "line": 134,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "words",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[String]"
+        },
+        {
+          "name": "starts",
+          "ts_type": "number[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[Double]"
+        },
+        {
+          "name": "ends",
+          "ts_type": "number[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[Double]"
+        },
+        {
+          "name": "samples",
+          "ts_type": "int[] | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "[Int16]?"
+        },
+        {
+          "name": "ignoreFirst",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "[String]",
+      "prototype": "func cleanHallucinations(_ text: String, _ words: [String], _ starts: [Double], _ ends: [Double], _ samples: [Int16]?, _ ignoreFirst: Double) -> [String]"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

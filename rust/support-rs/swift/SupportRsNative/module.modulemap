@@ -1,0 +1,5 @@
+module SupportRsNative {
+    header "rust_anything.h"
+    link "support_rs"
+    export *
+}

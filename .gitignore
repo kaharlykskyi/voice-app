@@ -4,3 +4,6 @@ design/
 *.wav
 .DS_Store
 dist/
+windows/target/
+windows/dist/
+windows/bar/target/

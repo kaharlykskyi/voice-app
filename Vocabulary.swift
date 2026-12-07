@@ -28,10 +28,14 @@ struct Vocabulary {
     var terms: [String] = []
     private var fixes: [(NSRegularExpression, String)] = []
 
-    /// Рядок «Shell» — термін. Рядок «шел, шела = Shell» — заміна (і «Shell» теж стає терміном). «#» — коментар.
     static func load() -> Vocabulary {
+        guard let s = try? String(contentsOfFile: vocabularyPath, encoding: .utf8) else { return Vocabulary() }
+        return parse(s)
+    }
+
+    /// Рядок «Shell» — термін. Рядок «шел, шела = Shell» — заміна (і «Shell» теж стає терміном). «#» — коментар.
+    static func parse(_ s: String) -> Vocabulary {
         var v = Vocabulary()
-        guard let s = try? String(contentsOfFile: vocabularyPath, encoding: .utf8) else { return v }
         for raw in s.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
@@ -65,3 +69,11 @@ struct Vocabulary {
         }
     }
 }
+
+// MARK: - Входи для перевірки порту на Rust (rust/vocabulary-rs)
+
+/// Терміни словника з тексту `text` (як у dictionary.txt).
+func vocabularyTerms(_ text: String) -> [String] { Vocabulary.parse(text).terms }
+
+/// `s` після замін словника з тексту `text`.
+func vocabularyApply(_ text: String, _ s: String) -> String { Vocabulary.parse(text).apply(s) }

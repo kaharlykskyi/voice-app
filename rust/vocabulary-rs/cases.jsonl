@@ -1,0 +1,521 @@
+{"fn":"vocabularyTerms","args":["ΣΊΣΥΦΟΣ"],"ok":["ΣΊΣΥΦΟΣ"]}
+{"fn":"vocabularyTerms","args":["日本語のテキスト"],"ok":["日本語のテキスト"]}
+{"fn":"vocabularyTerms","args":["﻿bom"],"ok":["﻿bom"]}
+{"fn":"vocabularyTerms","args":["İstanbul"],"ok":["İstanbul"]}
+{"fn":"vocabularyTerms","args":["ΣΊΣΥΦΟΣé"],"ok":["ΣΊΣΥΦΟΣé"]}
+{"fn":"vocabularyTerms","args":["src/a/b.ts{name} has {count} items"],"ok":["src/a/b.ts{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["Hello World"],"ok":["Hello World"]}
+{"fn":"vocabularyTerms","args":["é"],"ok":["é"]}
+{"fn":"vocabularyTerms","args":["HELLO"],"ok":["HELLO"]}
+{"fn":"vocabularyTerms","args":["src/a/b.tsa..b"],"ok":["src/a/b.tsa..b"]}
+{"fn":"vocabularyTerms","args":["😀"],"ok":["😀"]}
+{"fn":"vocabularyTerms","args":[""],"ok":[]}
+{"fn":"vocabularyTerms","args":["ab"],"ok":["ab"]}
+{"fn":"vocabularyTerms","args":["日本語のテキストtab\tseparated"],"ok":["日本語のテキストtab\tseparated"]}
+{"fn":"vocabularyTerms","args":["a..b"],"ok":["a..b"]}
+{"fn":"vocabularyTerms","args":["line1\nline2"],"ok":["line1","line2"]}
+{"fn":"vocabularyTerms","args":["hello"],"ok":["hello"]}
+{"fn":"vocabularyTerms","args":["{name} has {count} items"],"ok":["{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["emoji 👍🏽 mix日本語のテキスト"],"ok":["emoji 👍🏽 mix日本語のテキスト"]}
+{"fn":"vocabularyTerms","args":["hello world"],"ok":["hello world"]}
+{"fn":"vocabularyTerms","args":["straße"],"ok":["straße"]}
+{"fn":"vocabularyTerms","args":["src/a/b.tsünïcödé"],"ok":["src/a/b.tsünïcödé"]}
+{"fn":"vocabularyTerms","args":["emoji 👍🏽 mix.leading"],"ok":["emoji 👍🏽 mix.leading"]}
+{"fn":"vocabularyTerms","args":["abc"],"ok":["abc"]}
+{"fn":"vocabularyTerms","args":["a"],"ok":["a"]}
+{"fn":"vocabularyTerms","args":["./x/**/*.json"],"ok":["./x/**/*.json"]}
+{"fn":"vocabularyTerms","args":["ns:key.path"],"ok":["ns:key.path"]}
+{"fn":"vocabularyTerms","args":["ünïcödé"],"ok":["ünïcödé"]}
+{"fn":"vocabularyTerms","args":["a{name} has {count} items"],"ok":["a{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["a😀b😀c"],"ok":["a😀b😀c"]}
+{"fn":"vocabularyTerms","args":["HELLOabc"],"ok":["HELLOabc"]}
+{"fn":"vocabularyTerms","args":["trailing."],"ok":["trailing."]}
+{"fn":"vocabularyTerms","args":["tab\tseparated"],"ok":["tab\tseparated"]}
+{"fn":"vocabularyTerms","args":["trailing.a😀b😀c"],"ok":["trailing.a😀b😀c"]}
+{"fn":"vocabularyTerms","args":["﻿bom  padded  "],"ok":["﻿bom  padded"]}
+{"fn":"vocabularyTerms","args":["日本語のテキストa.b.c"],"ok":["日本語のテキストa.b.c"]}
+{"fn":"vocabularyTerms","args":["a:b:c"],"ok":["a:b:c"]}
+{"fn":"vocabularyTerms","args":[":.leading"],"ok":[":.leading"]}
+{"fn":"vocabularyTerms","args":[".leading"],"ok":[".leading"]}
+{"fn":"vocabularyTerms","args":["a:b:ca😀b😀c"],"ok":["a:b:ca😀b😀c"]}
+{"fn":"vocabularyTerms","args":["src/a/b.ts"],"ok":["src/a/b.ts"]}
+{"fn":"vocabularyTerms","args":["emoji 👍🏽 mix"],"ok":["emoji 👍🏽 mix"]}
+{"fn":"vocabularyTerms","args":["straßeline1\nline2"],"ok":["straßeline1","line2"]}
+{"fn":"vocabularyTerms","args":["Hello WorldHello World"],"ok":["Hello WorldHello World"]}
+{"fn":"vocabularyTerms","args":["ünïcödésrc/a/b.ts"],"ok":["ünïcödésrc/a/b.ts"]}
+{"fn":"vocabularyTerms","args":["a😀b😀cemoji 👍🏽 mix"],"ok":["a😀b😀cemoji 👍🏽 mix"]}
+{"fn":"vocabularyTerms","args":["key_name-1"],"ok":["key_name-1"]}
+{"fn":"vocabularyTerms","args":["{name} has {count} itemsİstanbul"],"ok":["{name} has {count} itemsİstanbul"]}
+{"fn":"vocabularyTerms","args":["  padded  "],"ok":["padded"]}
+{"fn":"vocabularyTerms","args":["😀line1\nline2"],"ok":["😀line1","line2"]}
+{"fn":"vocabularyTerms","args":["akey_name-1"],"ok":["akey_name-1"]}
+{"fn":"vocabularyTerms","args":["aİstanbul"],"ok":["aİstanbul"]}
+{"fn":"vocabularyTerms","args":["a:"],"ok":["a:"]}
+{"fn":"vocabularyTerms","args":["a.b.ca..b"],"ok":["a.b.ca..b"]}
+{"fn":"vocabularyTerms","args":["tab\tseparateda😀b😀c"],"ok":["tab\tseparateda😀b😀c"]}
+{"fn":"vocabularyTerms","args":["key_name-1HELLO"],"ok":["key_name-1HELLO"]}
+{"fn":"vocabularyTerms","args":[":"],"ok":[":"]}
+{"fn":"vocabularyTerms","args":["./x/**/*.json{name} has {count} items"],"ok":["./x/**/*.json{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["a.b.c"],"ok":["a.b.c"]}
+{"fn":"vocabularyTerms","args":["tab\tseparatedemoji 👍🏽 mix"],"ok":["tab\tseparatedemoji 👍🏽 mix"]}
+{"fn":"vocabularyTerms","args":["./x/**/*.jsonabc"],"ok":["./x/**/*.jsonabc"]}
+{"fn":"vocabularyTerms","args":["helloΣΊΣΥΦΟΣ"],"ok":["helloΣΊΣΥΦΟΣ"]}
+{"fn":"vocabularyTerms","args":["asrc/a/b.ts"],"ok":["asrc/a/b.ts"]}
+{"fn":"vocabularyTerms","args":["trailing.ab"],"ok":["trailing.ab"]}
+{"fn":"vocabularyTerms","args":["ns:key.pathΣΊΣΥΦΟΣ"],"ok":["ns:key.pathΣΊΣΥΦΟΣ"]}
+{"fn":"vocabularyTerms","args":["é./x/**/*.json"],"ok":["é./x/**/*.json"]}
+{"fn":"vocabularyTerms","args":["aa"],"ok":["aa"]}
+{"fn":"vocabularyTerms","args":["a..b{name} has {count} items"],"ok":["a..b{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["hello world{name} has {count} items"],"ok":["hello world{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["emoji 👍🏽 mixab"],"ok":["emoji 👍🏽 mixab"]}
+{"fn":"vocabularyTerms","args":["ns:key.path./x/**/*.json"],"ok":["ns:key.path./x/**/*.json"]}
+{"fn":"vocabularyTerms","args":["😀ΣΊΣΥΦΟΣ"],"ok":["😀ΣΊΣΥΦΟΣ"]}
+{"fn":"vocabularyTerms","args":["key_name-1a..b"],"ok":["key_name-1a..b"]}
+{"fn":"vocabularyTerms","args":["tab\tseparatedünïcödé"],"ok":["tab\tseparatedünïcödé"]}
+{"fn":"vocabularyTerms","args":["HELLO{name} has {count} items"],"ok":["HELLO{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["straßetrailing."],"ok":["straßetrailing."]}
+{"fn":"vocabularyTerms","args":["aHELLO"],"ok":["aHELLO"]}
+{"fn":"vocabularyTerms","args":[".leading😀"],"ok":[".leading😀"]}
+{"fn":"vocabularyTerms","args":["İstanbulkey_name-1"],"ok":["İstanbulkey_name-1"]}
+{"fn":"vocabularyTerms","args":["😀src/a/b.ts"],"ok":["😀src/a/b.ts"]}
+{"fn":"vocabularyTerms","args":["emoji 👍🏽 mix{name} has {count} items"],"ok":["emoji 👍🏽 mix{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["a.b.c﻿bom"],"ok":["a.b.c﻿bom"]}
+{"fn":"vocabularyTerms","args":["﻿bomHELLO"],"ok":["﻿bomHELLO"]}
+{"fn":"vocabularyTerms","args":["abünïcödé"],"ok":["abünïcödé"]}
+{"fn":"vocabularyTerms","args":["﻿boma"],"ok":["﻿boma"]}
+{"fn":"vocabularyTerms","args":["a😀b😀cstraße"],"ok":["a😀b😀cstraße"]}
+{"fn":"vocabularyTerms","args":["  padded  a😀b😀c"],"ok":["padded  a😀b😀c"]}
+{"fn":"vocabularyTerms","args":["./x/**/*.jsona.b.c"],"ok":["./x/**/*.jsona.b.c"]}
+{"fn":"vocabularyTerms","args":["abcab"],"ok":["abcab"]}
+{"fn":"vocabularyTerms","args":["a😀b😀c.leading"],"ok":["a😀b😀c.leading"]}
+{"fn":"vocabularyTerms","args":["src/a/b.tsstraße"],"ok":["src/a/b.tsstraße"]}
+{"fn":"vocabularyTerms","args":["ΣΊΣΥΦΟΣ  padded  "],"ok":["ΣΊΣΥΦΟΣ  padded"]}
+{"fn":"vocabularyTerms","args":["HELLOa..b"],"ok":["HELLOa..b"]}
+{"fn":"vocabularyTerms","args":["src/a/b.tsİstanbul"],"ok":["src/a/b.tsİstanbul"]}
+{"fn":"vocabularyTerms","args":["Hello Worldemoji 👍🏽 mix"],"ok":["Hello Worldemoji 👍🏽 mix"]}
+{"fn":"vocabularyTerms","args":["Hello Worldns:key.path"],"ok":["Hello Worldns:key.path"]}
+{"fn":"vocabularyTerms","args":[".leadinga..b"],"ok":[".leadinga..b"]}
+{"fn":"vocabularyTerms","args":["a..ba:b:c"],"ok":["a..ba:b:c"]}
+{"fn":"vocabularyTerms","args":["{name} has {count} itemsline1\nline2"],"ok":["{name} has {count} itemsline1","line2"]}
+{"fn":"vocabularyTerms","args":["a..bİstanbul"],"ok":["a..bİstanbul"]}
+{"fn":"vocabularyTerms","args":["İstanbulİstanbul"],"ok":["İstanbulİstanbul"]}
+{"fn":"vocabularyTerms","args":["ΣΊΣΥΦΟΣΣΊΣΥΦΟΣ"],"ok":["ΣΊΣΥΦΟΣΣΊΣΥΦΟΣ"]}
+{"fn":"vocabularyTerms","args":["{name} has {count} itemsa:b:c"],"ok":["{name} has {count} itemsa:b:c"]}
+{"fn":"vocabularyTerms","args":["hello日本語のテキスト"],"ok":["hello日本語のテキスト"]}
+{"fn":"vocabularyTerms","args":["line1\nline2abc"],"ok":["line1","line2abc"]}
+{"fn":"vocabularyTerms","args":["tab\tseparated﻿bom"],"ok":["tab\tseparated﻿bom"]}
+{"fn":"vocabularyTerms","args":["a😀b😀ca"],"ok":["a😀b😀ca"]}
+{"fn":"vocabularyTerms","args":["./x/**/*.jsontrailing."],"ok":["./x/**/*.jsontrailing."]}
+{"fn":"vocabularyTerms","args":["İstanbulé"],"ok":["İstanbulé"]}
+{"fn":"vocabularyTerms","args":["😀hello world"],"ok":["😀hello world"]}
+{"fn":"vocabularyTerms","args":["abab"],"ok":["abab"]}
+{"fn":"vocabularyTerms","args":["abtab\tseparated"],"ok":["abtab\tseparated"]}
+{"fn":"vocabularyTerms","args":["ns:key.patha..b"],"ok":["ns:key.patha..b"]}
+{"fn":"vocabularyTerms","args":["abtrailing."],"ok":["abtrailing."]}
+{"fn":"vocabularyTerms","args":["日本語のテキストline1\nline2"],"ok":["日本語のテキストline1","line2"]}
+{"fn":"vocabularyTerms","args":["helloé"],"ok":["helloé"]}
+{"fn":"vocabularyTerms","args":["hello worlda.b.c"],"ok":["hello worlda.b.c"]}
+{"fn":"vocabularyTerms","args":["{name} has {count} itemsabc"],"ok":["{name} has {count} itemsabc"]}
+{"fn":"vocabularyTerms","args":["  padded  a:b:c"],"ok":["padded  a:b:c"]}
+{"fn":"vocabularyTerms","args":["a:b:ctrailing."],"ok":["a:b:ctrailing."]}
+{"fn":"vocabularyTerms","args":["日本語のテキスト  padded  "],"ok":["日本語のテキスト  padded"]}
+{"fn":"vocabularyTerms","args":["straßestraße"],"ok":["straßestraße"]}
+{"fn":"vocabularyTerms","args":["trailing.trailing."],"ok":["trailing.trailing."]}
+{"fn":"vocabularyTerms","args":["emoji 👍🏽 mixkey_name-1"],"ok":["emoji 👍🏽 mixkey_name-1"]}
+{"fn":"vocabularyTerms","args":[":﻿bom"],"ok":[":﻿bom"]}
+{"fn":"vocabularyTerms","args":["trailing.  padded  "],"ok":["trailing.  padded"]}
+{"fn":"vocabularyTerms","args":["./x/**/*.jsonsrc/a/b.ts"],"ok":["./x/**/*.jsonsrc/a/b.ts"]}
+{"fn":"vocabularyTerms","args":["a.b.cabc"],"ok":["a.b.cabc"]}
+{"fn":"vocabularyTerms","args":["a.b.ca.b.c"],"ok":["a.b.ca.b.c"]}
+{"fn":"vocabularyTerms","args":["src/a/b.tstab\tseparated"],"ok":["src/a/b.tstab\tseparated"]}
+{"fn":"vocabularyTerms","args":["é  padded  "],"ok":["é  padded"]}
+{"fn":"vocabularyTerms","args":["ns:key.pathline1\nline2"],"ok":["ns:key.pathline1","line2"]}
+{"fn":"vocabularyTerms","args":["./x/**/*.json  padded  "],"ok":["./x/**/*.json  padded"]}
+{"fn":"vocabularyTerms","args":["İstanbulstraße"],"ok":["İstanbulstraße"]}
+{"fn":"vocabularyTerms","args":["a😀b😀cHELLO"],"ok":["a😀b😀cHELLO"]}
+{"fn":"vocabularyTerms","args":["😀İstanbul"],"ok":["😀İstanbul"]}
+{"fn":"vocabularyTerms","args":["ünïcödé./x/**/*.json"],"ok":["ünïcödé./x/**/*.json"]}
+{"fn":"vocabularyTerms","args":["HELLOİstanbul"],"ok":["HELLOİstanbul"]}
+{"fn":"vocabularyTerms","args":["{name} has {count} itemstab\tseparated"],"ok":["{name} has {count} itemstab\tseparated"]}
+{"fn":"vocabularyTerms","args":["{name} has {count} itemstrailing."],"ok":["{name} has {count} itemstrailing."]}
+{"fn":"vocabularyTerms","args":["straße./x/**/*.json"],"ok":["straße./x/**/*.json"]}
+{"fn":"vocabularyTerms","args":["atrailing."],"ok":["atrailing."]}
+{"fn":"vocabularyTerms","args":["étab\tseparated"],"ok":["étab\tseparated"]}
+{"fn":"vocabularyTerms","args":["hello worldHELLO"],"ok":["hello worldHELLO"]}
+{"fn":"vocabularyTerms","args":["tab\tseparatedab"],"ok":["tab\tseparatedab"]}
+{"fn":"vocabularyTerms","args":["a./x/**/*.json"],"ok":["a./x/**/*.json"]}
+{"fn":"vocabularyTerms","args":["İstanbul./x/**/*.json"],"ok":["İstanbul./x/**/*.json"]}
+{"fn":"vocabularyTerms","args":["src/a/b.ts:"],"ok":["src/a/b.ts:"]}
+{"fn":"vocabularyTerms","args":["a..bstraße"],"ok":["a..bstraße"]}
+{"fn":"vocabularyTerms","args":["a:b:csrc/a/b.ts"],"ok":["a:b:csrc/a/b.ts"]}
+{"fn":"vocabularyTerms","args":["key_name-1{name} has {count} items"],"ok":["key_name-1{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["./x/**/*.json日本語のテキスト"],"ok":["./x/**/*.json日本語のテキスト"]}
+{"fn":"vocabularyTerms","args":["a:b:cabc"],"ok":["a:b:cabc"]}
+{"fn":"vocabularyTerms","args":[".leadingline1\nline2"],"ok":[".leadingline1","line2"]}
+{"fn":"vocabularyTerms","args":["HELLOé"],"ok":["HELLOé"]}
+{"fn":"vocabularyTerms","args":["😀ns:key.path"],"ok":["😀ns:key.path"]}
+{"fn":"vocabularyTerms","args":["éHello World"],"ok":["éHello World"]}
+{"fn":"vocabularyTerms","args":["Hello Worlda😀b😀c"],"ok":["Hello Worlda😀b😀c"]}
+{"fn":"vocabularyTerms","args":["a😀b😀cline1\nline2"],"ok":["a😀b😀cline1","line2"]}
+{"fn":"vocabularyTerms","args":["src/a/b.ts.leading"],"ok":["src/a/b.ts.leading"]}
+{"fn":"vocabularyTerms","args":["ns:key.patha😀b😀c"],"ok":["ns:key.patha😀b😀c"]}
+{"fn":"vocabularyTerms","args":["a:b:ckey_name-1"],"ok":["a:b:ckey_name-1"]}
+{"fn":"vocabularyTerms","args":["ΣΊΣΥΦΟΣa..b"],"ok":["ΣΊΣΥΦΟΣa..b"]}
+{"fn":"vocabularyTerms","args":["line1\nline2  padded  "],"ok":["line1","line2  padded"]}
+{"fn":"vocabularyTerms","args":["{name} has {count} items:"],"ok":["{name} has {count} items:"]}
+{"fn":"vocabularyTerms","args":["aünïcödé"],"ok":["aünïcödé"]}
+{"fn":"vocabularyTerms","args":["a日本語のテキスト"],"ok":["a日本語のテキスト"]}
+{"fn":"vocabularyTerms","args":["hello.leading"],"ok":["hello.leading"]}
+{"fn":"vocabularyTerms","args":["tab\tseparatedhello world"],"ok":["tab\tseparatedhello world"]}
+{"fn":"vocabularyTerms","args":["ünïcödétab\tseparated"],"ok":["ünïcödétab\tseparated"]}
+{"fn":"vocabularyTerms","args":[".leading:"],"ok":[".leading:"]}
+{"fn":"vocabularyTerms","args":["tab\tseparated:"],"ok":["tab\tseparated:"]}
+{"fn":"vocabularyTerms","args":["line1\nline2ΣΊΣΥΦΟΣ"],"ok":["line1","line2ΣΊΣΥΦΟΣ"]}
+{"fn":"vocabularyTerms","args":["straßeé"],"ok":["straßeé"]}
+{"fn":"vocabularyTerms","args":["a😀b😀csrc/a/b.ts"],"ok":["a😀b😀csrc/a/b.ts"]}
+{"fn":"vocabularyTerms","args":["ns:key.pathtab\tseparated"],"ok":["ns:key.pathtab\tseparated"]}
+{"fn":"vocabularyTerms","args":["tab\tseparated{name} has {count} items"],"ok":["tab\tseparated{name} has {count} items"]}
+{"fn":"vocabularyTerms","args":["İstanbulünïcödé"],"ok":["İstanbulünïcödé"]}
+{"fn":"vocabularyTerms","args":["straßehello world"],"ok":["straßehello world"]}
+{"fn":"vocabularyTerms","args":["line1\nline2HELLO"],"ok":["line1","line2HELLO"]}
+{"fn":"vocabularyTerms","args":[".leadinga.b.c"],"ok":[".leadinga.b.c"]}
+{"fn":"vocabularyTerms","args":[".leadingkey_name-1"],"ok":[".leadingkey_name-1"]}
+{"fn":"vocabularyTerms","args":["HELLOkey_name-1"],"ok":["HELLOkey_name-1"]}
+{"fn":"vocabularyTerms","args":["ünïcödéΣΊΣΥΦΟΣ"],"ok":["ünïcödéΣΊΣΥΦΟΣ"]}
+{"fn":"vocabularyTerms","args":["hello worlda..b"],"ok":["hello worlda..b"]}
+{"fn":"vocabularyTerms","args":["HELLOhello world"],"ok":["HELLOhello world"]}
+{"fn":"vocabularyTerms","args":["ünïcödéHello World"],"ok":["ünïcödéHello World"]}
+{"fn":"vocabularyTerms","args":["a..b.leading"],"ok":["a..b.leading"]}
+{"fn":"vocabularyTerms","args":["line1\nline2hello"],"ok":["line1","line2hello"]}
+{"fn":"vocabularyTerms","args":["straßeünïcödé"],"ok":["straßeünïcödé"]}
+{"fn":"vocabularyTerms","args":["emoji 👍🏽 mixa😀b😀c"],"ok":["emoji 👍🏽 mixa😀b😀c"]}
+{"fn":"vocabularyTerms","args":["src/a/b.tstrailing."],"ok":["src/a/b.tstrailing."]}
+{"fn":"vocabularyTerms","args":["hello worldtrailing."],"ok":["hello worldtrailing."]}
+{"fn":"vocabularyTerms","args":["abchello"],"ok":["abchello"]}
+{"fn":"vocabularyTerms","args":["src/a/b.tsa.b.c"],"ok":["src/a/b.tsa.b.c"]}
+{"fn":"vocabularyTerms","args":[".leadinga"],"ok":[".leadinga"]}
+{"fn":"vocabularyTerms","args":["İstanbula.b.c"],"ok":["İstanbula.b.c"]}
+{"fn":"vocabularyTerms","args":["trailing.a.b.c"],"ok":["trailing.a.b.c"]}
+{"fn":"vocabularyTerms","args":["key_name-1Hello World"],"ok":["key_name-1Hello World"]}
+{"fn":"vocabularyTerms","args":["trailing.:"],"ok":["trailing.:"]}
+{"fn":"vocabularyTerms","args":["héllo wörld"],"ok":["héllo wörld"]}
+{"fn":"vocabularyTerms","args":["👍🏽 thumbs"],"ok":["👍🏽 thumbs"]}
+{"fn":"vocabularyTerms","args":["日本語"],"ok":["日本語"]}
+{"fn":"vocabularyTerms","args":["ılık ırmak"],"ok":["ılık ırmak"]}
+{"fn":"vocabularyTerms","args":["👨‍👩‍👧 family"],"ok":["👨‍👩‍👧 family"]}
+{"fn":"vocabularyTerms","args":["a b"],"ok":["a b"]}
+{"fn":"vocabularyTerms","args":["a😀b"],"ok":["a😀b"]}
+{"fn":"vocabularyTerms","args":["a²b x½ y①"],"ok":["a²b x½ y①"]}
+{"fn":"vocabularyTerms","args":["aⅠb Ⅻ"],"ok":["aⅠb Ⅻ"]}
+{"fn":"vocabularyTerms","args":["a𐐀b 𝐀bc"],"ok":["a𐐀b 𝐀bc"]}
+{"fn":"vocabularyTerms","args":["कि ٣٤"],"ok":["कि ٣٤"]}
+{"fn":"vocabularyTerms","args":["Iı İi"],"ok":["Iı İi"]}
+{"fn":"vocabularyTerms","args":["K K k"],"ok":["K K k"]}
+{"fn":"vocabularyTerms","args":["ſ s S"],"ok":["ſ s S"]}
+{"fn":"vocabularyTerms","args":["x‍y 👨‍👩‍👧"],"ok":["x‍y 👨‍👩‍👧"]}
+{"fn":"vocabularyTerms","args":["a b c　d"],"ok":["a b c　d"]}
+{"fn":"vocabularyTerms","args":["١٢٣ ٤٥"],"ok":["١٢٣ ٤٥"]}
+{"fn":"vocabularyTerms","args":["𝟘𝟙 ²³"],"ok":["𝟘𝟙 ²³"]}
+{"fn":"vocabularyTerms","args":["snake_case foo-bar o'neil"],"ok":["snake_case foo-bar o'neil"]}
+{"fn":"vocabularyTerms","args":["ǅungla Ǆ"],"ok":["ǅungla Ǆ"]}
+{"fn":"vocabularyTerms","args":["one\r\ntwo threefour"],"ok":["one","two","three","four"]}
+{"fn":"vocabularyTerms","args":["café café"],"ok":["café café"]}
+{"fn":"vocabularyTerms","args":["ΣΑΣ σας ς"],"ok":["ΣΑΣ σας ς"]}
+{"fn":"vocabularyApply","args":["A","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["😀src/a/b.ts","  padded  "],"ok":"  padded  "}
+{"fn":"vocabularyApply","args":["日本語のテキスト","a./x/**/*.json"],"ok":"a./x/**/*.json"}
+{"fn":"vocabularyApply","args":["😀","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["日本語のテキスト","のテキスト"],"ok":"のテキスト"}
+{"fn":"vocabularyApply","args":[".leading{name} has {count} items","a.b.ckey_name-1"],"ok":"a.b.ckey_name-1"}
+{"fn":"vocabularyApply","args":["a:b:c","HELLO"],"ok":"HELLO"}
+{"fn":"vocabularyApply","args":["a..b","ünïcödé"],"ok":"ünïcödé"}
+{"fn":"vocabularyApply","args":["IX","emoji 👍🏽 mix"],"ok":"emoji 👍🏽 mix"}
+{"fn":"vocabularyApply","args":["  padded  a..b","Hello World"],"ok":"Hello World"}
+{"fn":"vocabularyApply","args":["","{name} has {count} items"],"ok":"{name} has {count} items"}
+{"fn":"vocabularyApply","args":[".leading","NG"],"ok":"NG"}
+{"fn":"vocabularyApply","args":["a😀b😀c","😀hello world"],"ok":"😀hello world"}
+{"fn":"vocabularyApply","args":["emoji 👍🏽 mix","ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"vocabularyApply","args":["{name} has {count} items","😀"],"ok":"😀"}
+{"fn":"vocabularyApply","args":["ス","日本語のテキスト"],"ok":"日本語のテキスト"}
+{"fn":"vocabularyApply","args":["hello","hello world"],"ok":"hello world"}
+{"fn":"vocabularyApply","args":["hello worldemoji 👍🏽 mix","emoji 👍🏽 mix"],"ok":"emoji 👍🏽 mix"}
+{"fn":"vocabularyApply","args":["ns:key.patha","ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"vocabularyApply","args":["é",".leading"],"ok":".leading"}
+{"fn":"vocabularyApply","args":["line1\nline2","E"],"ok":"E"}
+{"fn":"vocabularyApply","args":[":abc","ababc"],"ok":"ababc"}
+{"fn":"vocabularyApply","args":["hello worlda..b","a😀b😀c"],"ok":"a😀b😀c"}
+{"fn":"vocabularyApply","args":["trailing.","a..ba.b.c"],"ok":"a..ba.b.c"}
+{"fn":"vocabularyApply","args":["﻿bom","é./x/**/*.json"],"ok":"é./x/**/*.json"}
+{"fn":"vocabularyApply","args":["abc","﻿bom"],"ok":"﻿bom"}
+{"fn":"vocabularyApply","args":[".leading:","ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"vocabularyApply","args":["﻿bom","{name} has {count} items"],"ok":"{name} has {count} items"}
+{"fn":"vocabularyApply","args":[".leading","{name} has {count} items"],"ok":"{name} has {count} items"}
+{"fn":"vocabularyApply","args":["abcHELLO",":"],"ok":":"}
+{"fn":"vocabularyApply","args":["tab\tseparated","ns:key.pathstraße"],"ok":"ns:key.pathstraße"}
+{"fn":"vocabularyApply","args":["",""],"ok":""}
+{"fn":"vocabularyApply","args":["helloHello World","  padded  "],"ok":"  padded  "}
+{"fn":"vocabularyApply","args":[".leading","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["tab\tseparated",":line1\nline2"],"ok":":line1\nline2"}
+{"fn":"vocabularyApply","args":["  padded  ","﻿bomab"],"ok":"﻿bomab"}
+{"fn":"vocabularyApply","args":[".leading","ns:key.path"],"ok":"ns:key.path"}
+{"fn":"vocabularyApply","args":["aé","{name} has {count} itemsns:key.path"],"ok":"{name} has {count} itemsns:key.path"}
+{"fn":"vocabularyApply","args":[".leading","trailing."],"ok":"trailing."}
+{"fn":"vocabularyApply","args":["a😀b😀c","hello"],"ok":"hello"}
+{"fn":"vocabularyApply","args":["tab\tseparated","tab\tseparated"],"ok":"tab\tseparated"}
+{"fn":"vocabularyApply","args":["ns:key.path","😀"],"ok":"😀"}
+{"fn":"vocabularyApply","args":["a.b.c","é"],"ok":"é"}
+{"fn":"vocabularyApply","args":["key_name-1","src/a/b.ts"],"ok":"src/a/b.ts"}
+{"fn":"vocabularyApply","args":["abc","c"],"ok":"c"}
+{"fn":"vocabularyApply","args":["hello world","a:b:ca"],"ok":"a:b:ca"}
+{"fn":"vocabularyApply","args":["abc","a.b.c"],"ok":"a.b.c"}
+{"fn":"vocabularyApply","args":["hello","{name} has {count} items"],"ok":"{name} has {count} items"}
+{"fn":"vocabularyApply","args":["./x/**/*.json","ns:key.path./x/**/*.json"],"ok":"ns:key.path./x/**/*.json"}
+{"fn":"vocabularyApply","args":["é","ab"],"ok":"ab"}
+{"fn":"vocabularyApply","args":["tab\tseparated","a..babc"],"ok":"a..babc"}
+{"fn":"vocabularyApply","args":["ns:key.path","h"],"ok":"h"}
+{"fn":"vocabularyApply","args":["日本語のテキスト","aab"],"ok":"aab"}
+{"fn":"vocabularyApply","args":["line1\nline2","trailing.é"],"ok":"trailing.é"}
+{"fn":"vocabularyApply","args":["trailing.","ünïcödé"],"ok":"ünïcödé"}
+{"fn":"vocabularyApply","args":["emoji 👍🏽 mix","I 👍🏽"],"ok":"I 👍🏽"}
+{"fn":"vocabularyApply","args":["a.b.c","abc"],"ok":"abc"}
+{"fn":"vocabularyApply","args":["ns:key.path","hello"],"ok":"hello"}
+{"fn":"vocabularyApply","args":["ünïcödéa:b:c","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["hello world","日本語のテキスト"],"ok":"日本語のテキスト"}
+{"fn":"vocabularyApply","args":["src/a/b.ts","ünïcödékey_name-1"],"ok":"ünïcödékey_name-1"}
+{"fn":"vocabularyApply","args":["a.b.c","hello"],"ok":"hello"}
+{"fn":"vocabularyApply","args":["emoji 👍🏽 mix","😀"],"ok":"😀"}
+{"fn":"vocabularyApply","args":["😀","😀"],"ok":"😀"}
+{"fn":"vocabularyApply","args":["./x/**/*.json","﻿bom"],"ok":"﻿bom"}
+{"fn":"vocabularyApply","args":[":","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["ab","straße"],"ok":"straße"}
+{"fn":"vocabularyApply","args":["line1\nline2ns:key.path","ünïcödé"],"ok":"ünïcödé"}
+{"fn":"vocabularyApply","args":["Hello World{name} has {count} items","./x/**/*.json"],"ok":"./x/**/*.json"}
+{"fn":"vocabularyApply","args":["tab\tseparated","straße"],"ok":"straße"}
+{"fn":"vocabularyApply","args":["ünïcödé","HELLO"],"ok":"HELLO"}
+{"fn":"vocabularyApply","args":["ünïcödé",""],"ok":""}
+{"fn":"vocabularyApply","args":["😀",":"],"ok":":"}
+{"fn":"vocabularyApply","args":["ΣΊΣΥΦΟΣ","Ο"],"ok":"Ο"}
+{"fn":"vocabularyApply","args":["ns:key.path","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":[":C","a:b:c"],"ok":"a:b:c"}
+{"fn":"vocabularyApply","args":["Hello Worlda..b",".leading"],"ok":".leading"}
+{"fn":"vocabularyApply","args":["日本語のテキスト",".leading"],"ok":".leading"}
+{"fn":"vocabularyApply","args":["ΣΊΣΥΦΟΣ","日本語のテキスト"],"ok":"日本語のテキスト"}
+{"fn":"vocabularyApply","args":[".leading","﻿bom"],"ok":"﻿bom"}
+{"fn":"vocabularyApply","args":["İstanbul","ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"vocabularyApply","args":["line1\nline2",":"],"ok":":"}
+{"fn":"vocabularyApply","args":["ns:key.path",""],"ok":""}
+{"fn":"vocabularyApply","args":["Hello Worldé","ns:key.path😀"],"ok":"ns:key.path😀"}
+{"fn":"vocabularyApply","args":["  padded  ﻿bom","ns:key.path"],"ok":"ns:key.path"}
+{"fn":"vocabularyApply","args":["a",".leading"],"ok":".leading"}
+{"fn":"vocabularyApply","args":["","ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"vocabularyApply","args":["﻿bom","ünïcödéab"],"ok":"ünïcödéab"}
+{"fn":"vocabularyApply","args":["trailing.","HELLO"],"ok":"HELLO"}
+{"fn":"vocabularyApply","args":["hello world","./x/**/*.json"],"ok":"./x/**/*.json"}
+{"fn":"vocabularyApply","args":["emoji 👍🏽 mix","trailing."],"ok":"trailing."}
+{"fn":"vocabularyApply","args":["./x/**/*.json","/X/**/*."],"ok":"/X/**/*."}
+{"fn":"vocabularyApply","args":["emoji 👍🏽 mix","﻿bom"],"ok":"﻿bom"}
+{"fn":"vocabularyApply","args":[":hello world","aemoji 👍🏽 mix"],"ok":"aemoji 👍🏽 mix"}
+{"fn":"vocabularyApply","args":["emoji 👍🏽 mixtrailing.","line1\nline2"],"ok":"line1\nline2"}
+{"fn":"vocabularyApply","args":["a..b","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["😀",".leading"],"ok":".leading"}
+{"fn":"vocabularyApply","args":["","abcİstanbul"],"ok":"abcİstanbul"}
+{"fn":"vocabularyApply","args":["日本語のテキスト","İstanbul"],"ok":"İstanbul"}
+{"fn":"vocabularyApply","args":["ab",":"],"ok":":"}
+{"fn":"vocabularyApply","args":["abc","emoji 👍🏽 mix"],"ok":"emoji 👍🏽 mix"}
+{"fn":"vocabularyApply","args":["Hello World","hello worldtab\tseparated"],"ok":"hello worldtab\tseparated"}
+{"fn":"vocabularyApply","args":[".pa","﻿bomns:key.path"],"ok":"﻿bomns:key.path"}
+{"fn":"vocabularyApply","args":["é","straßea..b"],"ok":"straßea..b"}
+{"fn":"vocabularyApply","args":["abc","bc"],"ok":"bc"}
+{"fn":"vocabularyApply","args":["a","😀"],"ok":"😀"}
+{"fn":"vocabularyApply","args":[".leading","a.b.c"],"ok":"a.b.c"}
+{"fn":"vocabularyApply","args":["  padded  é","./x/**/*.json"],"ok":"./x/**/*.json"}
+{"fn":"vocabularyApply","args":["line1\nline2","  padded    padded  "],"ok":"  padded    padded  "}
+{"fn":"vocabularyApply","args":["tab\tseparated","src/a/b.ts"],"ok":"src/a/b.ts"}
+{"fn":"vocabularyApply","args":["key_name-1","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["in",".leading"],"ok":".leading"}
+{"fn":"vocabularyApply","args":["{name} has {count} items","a.b.c"],"ok":"a.b.c"}
+{"fn":"vocabularyApply","args":[":","trailing."],"ok":"trailing."}
+{"fn":"vocabularyApply","args":["./x/**/*.json","Hello World"],"ok":"Hello World"}
+{"fn":"vocabularyApply","args":[":","trailing.ab"],"ok":"trailing.ab"}
+{"fn":"vocabularyApply","args":["😀","ab"],"ok":"ab"}
+{"fn":"vocabularyApply","args":["ab","a:b:c"],"ok":"a:b:c"}
+{"fn":"vocabularyApply","args":[":é",":"],"ok":":"}
+{"fn":"vocabularyApply","args":["{name} has {count} items","{name} has {count} items"],"ok":"{name} has {count} items"}
+{"fn":"vocabularyApply","args":["a","日本語のテキストkey_name-1"],"ok":"日本語のテキストkey_name-1"}
+{"fn":"vocabularyApply","args":["helloline1\nline2","a..b"],"ok":"a..b"}
+{"fn":"vocabularyApply","args":["hello world","src/a/b.ts"],"ok":"src/a/b.ts"}
+{"fn":"vocabularyApply","args":["","ΣΊΣΥΦΟΣa"],"ok":"ΣΊΣΥΦΟΣa"}
+{"fn":"vocabularyApply","args":["a😀b😀","a😀b😀c"],"ok":"a😀b😀c"}
+{"fn":"vocabularyApply","args":["é",".leadingΣΊΣΥΦΟΣ"],"ok":".leadingΣΊΣΥΦΟΣ"}
+{"fn":"vocabularyApply","args":["h","ns:key.path"],"ok":"ns:key.path"}
+{"fn":"vocabularyApply","args":["éa😀b😀c","日本語のテキスト"],"ok":"日本語のテキスト"}
+{"fn":"vocabularyApply","args":["a😀b😀cé","ns:key.path"],"ok":"ns:key.path"}
+{"fn":"vocabularyApply","args":["a","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":[".","./x/**/*.json"],"ok":"./x/**/*.json"}
+{"fn":"vocabularyApply","args":["","é{name} has {count} items"],"ok":"é{name} has {count} items"}
+{"fn":"vocabularyApply","args":["a😀b😀c","./x/**/*.json"],"ok":"./x/**/*.json"}
+{"fn":"vocabularyApply","args":["HELLO","😀"],"ok":"😀"}
+{"fn":"vocabularyApply","args":["a","a😀b😀c"],"ok":"a😀b😀c"}
+{"fn":"vocabularyApply","args":["line1\nline2hello","line1\nline2"],"ok":"line1\nline2"}
+{"fn":"vocabularyApply","args":["語のテキ","日本語のテキスト"],"ok":"日本語のテキスト"}
+{"fn":"vocabularyApply","args":["a:b:ckey_name-1","HELLO"],"ok":"HELLO"}
+{"fn":"vocabularyApply","args":["a..b","emoji 👍🏽 mix"],"ok":"emoji 👍🏽 mix"}
+{"fn":"vocabularyApply","args":["e","é"],"ok":"é"}
+{"fn":"vocabularyApply","args":["trailing.src/a/b.ts","a.b.c"],"ok":"a.b.c"}
+{"fn":"vocabularyApply","args":["ΣΊΣΥΦΟΣ","a..ba.b.c"],"ok":"a..ba.b.c"}
+{"fn":"vocabularyApply","args":["a﻿bom","abc"],"ok":"abc"}
+{"fn":"vocabularyApply","args":["ab","a.b.c"],"ok":"a.b.c"}
+{"fn":"vocabularyApply","args":[":","Hello World"],"ok":"Hello World"}
+{"fn":"vocabularyApply","args":["﻿bom","Hello World"],"ok":"Hello World"}
+{"fn":"vocabularyApply","args":["w","  padded  hello world"],"ok":"  padded  hello world"}
+{"fn":"vocabularyApply","args":["abkey_name-1",":"],"ok":":"}
+{"fn":"vocabularyApply","args":["é",""],"ok":""}
+{"fn":"vocabularyApply","args":[":","astraße"],"ok":"astraße"}
+{"fn":"vocabularyApply","args":["a..b","Hello World"],"ok":"Hello World"}
+{"fn":"vocabularyApply","args":["e","straße﻿bom"],"ok":"straße﻿bom"}
+{"fn":"vocabularyApply","args":["hello","a😀b😀c:"],"ok":"a😀b😀c:"}
+{"fn":"vocabularyApply","args":["emoji 👍🏽 mix",""],"ok":""}
+{"fn":"vocabularyApply","args":["hello","a..b"],"ok":"a..b"}
+{"fn":"vocabularyApply","args":["emoji 👍🏽 mix","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["straßens:key.path","日本語のテキスト"],"ok":"日本語のテキスト"}
+{"fn":"vocabularyApply","args":["./x/**/*.json","é"],"ok":"é"}
+{"fn":"vocabularyApply","args":["a:b:c","a.b.c"],"ok":"a.b.c"}
+{"fn":"vocabularyApply","args":["a😀b😀c","ns:key.path"],"ok":"ns:key.path"}
+{"fn":"vocabularyApply","args":["hello","tab\tseparated"],"ok":"tab\tseparated"}
+{"fn":"vocabularyApply","args":["😀","./x/**/*.json"],"ok":"./x/**/*.json"}
+{"fn":"vocabularyApply","args":["m","﻿bom"],"ok":"﻿bom"}
+{"fn":"vocabularyApply","args":["ab","b"],"ok":"b"}
+{"fn":"vocabularyApply","args":[".leading","AD"],"ok":"AD"}
+{"fn":"vocabularyApply","args":["😀","key_name-1./x/**/*.json"],"ok":"key_name-1./x/**/*.json"}
+{"fn":"vocabularyApply","args":["hello  padded  ","add"],"ok":"add"}
+{"fn":"vocabularyApply","args":["ns:key.path","hello world:"],"ok":"hello world:"}
+{"fn":"vocabularyApply","args":[":","hello"],"ok":"hello"}
+{"fn":"vocabularyApply","args":["ab","trailing../x/**/*.json"],"ok":"trailing../x/**/*.json"}
+{"fn":"vocabularyApply","args":["src/a/b.ts","S"],"ok":"S"}
+{"fn":"vocabularyApply","args":["  padded  ","ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"vocabularyApply","args":["日本語のテキスト😀","﻿bom"],"ok":"﻿bom"}
+{"fn":"vocabularyApply","args":["abc","hello world"],"ok":"hello world"}
+{"fn":"vocabularyApply","args":["B","  padded  ab"],"ok":"  padded  ab"}
+{"fn":"vocabularyApply","args":["Hello World","日本語のテキストstraße"],"ok":"日本語のテキストstraße"}
+{"fn":"vocabularyApply","args":["hello world","﻿bom"],"ok":"﻿bom"}
+{"fn":"vocabularyApply","args":["trailing.","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["😀","ünïcödéstraße"],"ok":"ünïcödéstraße"}
+{"fn":"vocabularyApply","args":["{name} has {count} itemsabc","src/a/b.ts"],"ok":"src/a/b.ts"}
+{"fn":"vocabularyApply","args":["日本語のテキスト","ünïcödé"],"ok":"ünïcödé"}
+{"fn":"vocabularyApply","args":[".leading","Hello World"],"ok":"Hello World"}
+{"fn":"vocabularyApply","args":["trailing.","ling."],"ok":"ling."}
+{"fn":"vocabularyApply","args":["th","ns:key.path"],"ok":"ns:key.path"}
+{"fn":"vocabularyApply","args":["﻿bom",":"],"ok":":"}
+{"fn":"vocabularyApply","args":["n","line1\nline2"],"ok":"line1\nline2"}
+{"fn":"vocabularyApply","args":["ey_nam","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["","😀İstanbul"],"ok":"😀İstanbul"}
+{"fn":"vocabularyApply","args":["ΣΊΣΥΦΟΣa😀b😀c","line1\nline2"],"ok":"line1\nline2"}
+{"fn":"vocabularyApply","args":["ünïcödé","a.b.c"],"ok":"a.b.c"}
+{"fn":"vocabularyApply","args":["tab\tseparated",""],"ok":""}
+{"fn":"vocabularyApply","args":["a.b.cns:key.path","emoji 👍🏽 mix"],"ok":"emoji 👍🏽 mix"}
+{"fn":"vocabularyApply","args":["İstanbul","abcİstanbul"],"ok":"abcİstanbul"}
+{"fn":"vocabularyApply","args":["key_name-1","😀"],"ok":"😀"}
+{"fn":"vocabularyApply","args":["./x/**/*.json","key_name-1"],"ok":"key_name-1"}
+{"fn":"vocabularyApply","args":["{name} has {count} items","a:b:c"],"ok":"a:b:c"}
+{"fn":"vocabularyApply","args":["abca.b","abca.b.c"],"ok":"abca.b.c"}
+{"fn":"vocabularyApply","args":["İstanbul","a..b"],"ok":"a..b"}
+{"fn":"vocabularyApply","args":["b","ab"],"ok":"ab"}
+{"fn":"vocabularyApply","args":["a😀b😀ca😀b😀c","tab\tseparated"],"ok":"tab\tseparated"}
+{"fn":"vocabularyApply","args":["héllo wörld","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["👍🏽 thumbs","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["日本語","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["é","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["İstanbul","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["straße","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["ılık ırmak","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["👨‍👩‍👧 family","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["a b","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["ΣΊΣΥΦΟΣ","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["a😀b","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["﻿bom","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["a²b x½ y①","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["aⅠb Ⅻ","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["a𐐀b 𝐀bc","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["कि ٣٤","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["Iı İi","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["K K k","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["ſ s S","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["x‍y 👨‍👩‍👧","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["a b c　d","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["١٢٣ ٤٥","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["𝟘𝟙 ²³","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["snake_case foo-bar o'neil","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["ǅungla Ǆ","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["one\r\ntwo threefour","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["café café","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["ΣΑΣ σας ς","a"],"ok":"a"}
+{"fn":"vocabularyApply","args":["A","héllo wörld"],"ok":"héllo wörld"}
+{"fn":"vocabularyApply","args":["A","👍🏽 thumbs"],"ok":"👍🏽 thumbs"}
+{"fn":"vocabularyApply","args":["A","日本語"],"ok":"日本語"}
+{"fn":"vocabularyApply","args":["A",""],"ok":""}
+{"fn":"vocabularyApply","args":["A","é"],"ok":"é"}
+{"fn":"vocabularyApply","args":["A","İstanbul"],"ok":"İstanbul"}
+{"fn":"vocabularyApply","args":["A","straße"],"ok":"straße"}
+{"fn":"vocabularyApply","args":["A","ılık ırmak"],"ok":"ılık ırmak"}
+{"fn":"vocabularyApply","args":["A","👨‍👩‍👧 family"],"ok":"👨‍👩‍👧 family"}
+{"fn":"vocabularyApply","args":["A","a b"],"ok":"a b"}
+{"fn":"vocabularyApply","args":["A","ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"vocabularyApply","args":["A","a😀b"],"ok":"a😀b"}
+{"fn":"vocabularyApply","args":["A","﻿bom"],"ok":"﻿bom"}
+{"fn":"vocabularyApply","args":["A","a²b x½ y①"],"ok":"a²b x½ y①"}
+{"fn":"vocabularyApply","args":["A","aⅠb Ⅻ"],"ok":"aⅠb Ⅻ"}
+{"fn":"vocabularyApply","args":["A","a𐐀b 𝐀bc"],"ok":"a𐐀b 𝐀bc"}
+{"fn":"vocabularyApply","args":["A","कि ٣٤"],"ok":"कि ٣٤"}
+{"fn":"vocabularyApply","args":["A","Iı İi"],"ok":"Iı İi"}
+{"fn":"vocabularyApply","args":["A","K K k"],"ok":"K K k"}
+{"fn":"vocabularyApply","args":["A","ſ s S"],"ok":"ſ s S"}
+{"fn":"vocabularyApply","args":["A","x‍y 👨‍👩‍👧"],"ok":"x‍y 👨‍👩‍👧"}
+{"fn":"vocabularyApply","args":["A","a b c　d"],"ok":"a b c　d"}
+{"fn":"vocabularyApply","args":["A","١٢٣ ٤٥"],"ok":"١٢٣ ٤٥"}
+{"fn":"vocabularyApply","args":["A","𝟘𝟙 ²³"],"ok":"𝟘𝟙 ²³"}
+{"fn":"vocabularyApply","args":["A","snake_case foo-bar o'neil"],"ok":"snake_case foo-bar o'neil"}
+{"fn":"vocabularyApply","args":["A","ǅungla Ǆ"],"ok":"ǅungla Ǆ"}
+{"fn":"vocabularyApply","args":["A","one\r\ntwo threefour"],"ok":"one\r\ntwo threefour"}
+{"fn":"vocabularyApply","args":["A","café café"],"ok":"café café"}
+{"fn":"vocabularyApply","args":["A","ΣΑΣ σας ς"],"ok":"ΣΑΣ σας ς"}
+{"fn":"vocabularyTerms","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\nLaravel\nшел, шела, шеле = Shell\nэтапи, эй пи ай, апи = API\nларавел, ларавель = Laravel\nгитхаб, гитхабе = GitHub\nдокер = Docker\nкубернетес, кубер = Kubernetes\nпостгрес = PostgreSQL\nджейсон = JSON\nайфон = iPhone\n"],"ok":["Laravel","Shell","API","GitHub","Docker","Kubernetes","PostgreSQL","JSON","iPhone"]}
+{"fn":"vocabularyTerms","args":["c++ = C++\nnode.js, нода = Node.js\n(тест) = Test\n[x] = X\nа*б = A*B\nдолар $ = USD\nшел = Shell\nShell\n  # не термін = нічого\n=Swift\nкотлін=\n a == b \nз  = \n\r\nРаз, два,, три , = Числа\n"],"ok":["C++","Node.js","Test","X","A*B","USD","Shell","Swift","котлін","= b","з","Числа"]}
+{"fn":"vocabularyTerms","args":["термін0\r\nтермін1\r\nтермін2\r\nтермін3\r\nтермін4\r\nтермін5\r\nтермін6\r\nтермін7\r\nтермін8\r\nтермін9\r\nтермін10\r\nтермін11\r\nтермін12\r\nтермін13\r\nтермін14\r\nтермін15\r\nтермін16\r\nтермін17\r\nтермін18\r\nтермін19\r\nтермін20\r\nтермін21\r\nтермін22\r\nтермін23\r\nтермін24\r\nтермін25\r\nтермін26\r\nтермін27\r\nтермін28\r\nтермін29\r\nтермін30\r\nтермін31\r\nтермін32\r\nтермін33\r\nтермін34\r\nтермін35\r\nтермін36\r\nтермін37\r\nтермін38\r\nтермін39\r\nтермін40\r\nтермін41\r\nтермін42\r\nтермін43\r\nтермін44\r\nтермін45\r\nтермін46\r\nтермін47\r\nтермін48\r\nтермін49\r\nтермін50\r\nтермін51\r\nтермін52\r\nтермін53\r\nтермін54\r\nтермін55\r\nтермін56\r\nтермін57\r\nтермін58\r\nтермін59\r\nтермін60\r\nтермін61\r\nтермін62\r\nтермін63\r\nтермін64\r\nтермін65\r\nтермін66\r\nтермін67\r\nтермін68\r\nтермін69\r\nтермін70\r\nтермін71\r\nтермін72\r\nтермін73\r\nтермін74\r\nтермін75\r\nтермін76\r\nтермін77\r\nтермін78\r\nтермін79\r\nтермін80\r\nтермін81\r\nтермін82\r\nтермін83\r\nтермін84\r\nтермін85\r\nтермін86\r\nтермін87\r\nтермін88\r\nтермін89\r\nтермін90\r\nтермін91\r\nтермін92\r\nтермін93\r\nтермін94\r\nтермін95\r\nтермін96\r\nтермін97\r\nтермін98\r\nтермін99\r\nтермін100\r\nтермін101\r\nтермін102\r\nтермін103\r\nтермін104\r\nтермін105\r\nтермін106\r\nтермін107\r\nтермін108\r\nтермін109\r\nтермін110\r\nтермін111\r\nтермін112\r\nтермін113\r\nтермін114\r\nтермін115\r\nтермін116\r\nтермін117\r\nтермін118\r\nтермін119\r\nдуже-довгий-термін-якого-не-має-бути-в-підказці-бо-він-довший-за-50\nкороткий слово2029 щеодне\u000bвертикальний\fформфід"],"ok":["термін0","термін1","термін2","термін3","термін4","термін5","термін6","термін7","термін8","термін9","термін10","термін11","термін12","термін13","термін14","термін15","термін16","термін17","термін18","термін19","термін20","термін21","термін22","термін23","термін24","термін25","термін26","термін27","термін28","термін29","термін30","термін31","термін32","термін33","термін34","термін35","термін36","термін37","термін38","термін39","термін40","термін41","термін42","термін43","термін44","термін45","термін46","термін47","термін48","термін49","термін50","термін51","термін52","термін53","термін54","термін55","термін56","термін57","термін58","термін59","термін60","термін61","термін62","термін63","термін64","термін65","термін66","термін67","термін68","термін69","термін70","термін71","термін72","термін73","термін74","термін75","термін76","термін77","термін78","термін79","термін80","термін81","термін82","термін83","термін84","термін85","термін86","термін87","термін88","термін89","термін90","термін91","термін92","термін93","термін94","термін95","термін96","термін97","термін98","термін99"]}
+{"fn":"vocabularyTerms","args":["е = E\nі = I\ni = Ї\nİstanbul = Стамбул\nß = SS\nkelvin = Кельвін\nσ = Сигма\nǆ = DZ\n"],"ok":["E","I","Ї","Стамбул","SS","Кельвін","Сигма","DZ"]}
+{"fn":"vocabularyTerms","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\n"],"ok":[]}
+{"fn":"vocabularyTerms","args":[""],"ok":[]}
+{"fn":"vocabularyTerms","args":["="],"error":"stopped by signal 5","error_type":"trap"}
+{"fn":"vocabularyTerms","args":[" = "],"error":"stopped by signal 5","error_type":"trap"}
+{"fn":"vocabularyTerms","args":["Laravel\n=\nShell"],"error":"stopped by signal 5","error_type":"trap"}
+{"fn":"vocabularyApply","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\nLaravel\nшел, шела, шеле = Shell\nэтапи, эй пи ай, апи = API\nларавел, ларавель = Laravel\nгитхаб, гитхабе = GitHub\nдокер = Docker\nкубернетес, кубер = Kubernetes\nпостгрес = PostgreSQL\nджейсон = JSON\nайфон = iPhone\n","Открой шел и запусти ларавел. Этапи тоже проверь."],"ok":"Открой Shell и запусти Laravel. API тоже проверь."}
+{"fn":"vocabularyApply","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\nLaravel\nшел, шела, шеле = Shell\nэтапи, эй пи ай, апи = API\nларавел, ларавель = Laravel\nгитхаб, гитхабе = GitHub\nдокер = Docker\nкубернетес, кубер = Kubernetes\nпостгрес = PostgreSQL\nджейсон = JSON\nайфон = iPhone\n","Шел упал, а ЛАРАВЕЛЬ работает. эй пи ай вернул ошибку"],"ok":"Shell упал, а Laravel работает. API вернул ошибку"}
+{"fn":"vocabularyApply","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\nLaravel\nшел, шела, шеле = Shell\nэтапи, эй пи ай, апи = API\nларавел, ларавель = Laravel\nгитхаб, гитхабе = GitHub\nдокер = Docker\nкубернетес, кубер = Kubernetes\nпостгрес = PostgreSQL\nджейсон = JSON\nайфон = iPhone\n","Залей на гитхаб, потом в гитхабе посмотри докер и кубернетес; кубер-кластер готов."],"ok":"Залей на GitHub, потом в GitHub посмотри Docker и Kubernetes; Kubernetes-кластер готов."}
+{"fn":"vocabularyApply","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\nLaravel\nшел, шела, шеле = Shell\nэтапи, эй пи ай, апи = API\nларавел, ларавель = Laravel\nгитхаб, гитхабе = GitHub\nдокер = Docker\nкубернетес, кубер = Kubernetes\nпостгрес = PostgreSQL\nджейсон = JSON\nайфон = iPhone\n","постгрес, джейсон и айфон. Айфон новый. АЙФОН!"],"ok":"PostgreSQL, JSON и iPhone. IPhone новый. IPhone!"}
+{"fn":"vocabularyApply","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\nLaravel\nшел, шела, шеле = Shell\nэтапи, эй пи ай, апи = API\nларавел, ларавель = Laravel\nгитхаб, гитхабе = GitHub\nдокер = Docker\nкубернетес, кубер = Kubernetes\nпостгрес = PostgreSQL\nджейсон = JSON\nайфон = iPhone\n","шелл не трогаем, шела трогаем, шеле тоже, шел."],"ok":"шелл не трогаем, Shell трогаем, Shell тоже, Shell."}
+{"fn":"vocabularyApply","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\nLaravel\nшел, шела, шеле = Shell\nэтапи, эй пи ай, апи = API\nларавел, ларавель = Laravel\nгитхаб, гитхабе = GitHub\nдокер = Docker\nкубернетес, кубер = Kubernetes\nпостгрес = PostgreSQL\nджейсон = JSON\nайфон = iPhone\n","апи123 апи_ апи-ключ (апи) «апи»"],"ok":"апи123 API_ API-ключ (API) «API»"}
+{"fn":"vocabularyApply","args":["# Словник Voice. Правки діють з наступної диктовки.\n#\n# Термін: один на рядок, так, як його треба писати.\n#   Laravel\n# Заміна: що пише розпізнавач (через кому), потім «=» і як треба.\n#   шел, шела, шеле = Shell\n# Регістр не важливий, замінюються лише цілі слова. Рядок із «#» на початку не читається.\n\nLaravel\nшел, шела, шеле = Shell\nэтапи, эй пи ай, апи = API\nларавел, ларавель = Laravel\nгитхаб, гитхабе = GitHub\nдокер = Docker\nкубернетес, кубер = Kubernetes\nпостгрес = PostgreSQL\nджейсон = JSON\nайфон = iPhone\n",""],"ok":""}
+{"fn":"vocabularyApply","args":["c++ = C++\nnode.js, нода = Node.js\n(тест) = Test\n[x] = X\nа*б = A*B\nдолар $ = USD\nшел = Shell\nShell\n  # не термін = нічого\n=Swift\nкотлін=\n a == b \nз  = \n\r\nРаз, два,, три , = Числа\n","Пиши на c++ або на node.js, нода швидка. (тест) пройдено, [x] позначено, а*б = 5, долар $ впав"],"ok":"Пиши на C++ або на Node.js, Node.js швидка. Test пройдено, X позначено, = b*B = 5, USD впав"}
+{"fn":"vocabularyApply","args":["c++ = C++\nnode.js, нода = Node.js\n(тест) = Test\n[x] = X\nа*б = A*B\nдолар $ = USD\nшел = Shell\nShell\n  # не термін = нічого\n=Swift\nкотлін=\n a == b \nз  = \n\r\nРаз, два,, три , = Числа\n","Раз два три. раз, два, три"],"ok":"Числа Числа Числа. Числа, Числа, Числа"}
+{"fn":"vocabularyApply","args":["c++ = C++\nnode.js, нода = Node.js\n(тест) = Test\n[x] = X\nа*б = A*B\nдолар $ = USD\nшел = Shell\nShell\n  # не термін = нічого\n=Swift\nкотлін=\n a == b \nз  = \n\r\nРаз, два,, три , = Числа\n","Shell шел SHELL"],"ok":"Shell Shell SHELL"}
+{"fn":"vocabularyApply","args":["c++ = C++\nnode.js, нода = Node.js\n(тест) = Test\n[x] = X\nа*б = A*B\nдолар $ = USD\nшел = Shell\nShell\n  # не термін = нічого\n=Swift\nкотлін=\n a == b \nз  = \n\r\nРаз, два,, три , = Числа\n","a == b"],"ok":"= b == b"}
+{"fn":"vocabularyApply","args":["е = E\nі = I\ni = Ї\nİstanbul = Стамбул\nß = SS\nkelvin = Кельвін\nσ = Сигма\nǆ = DZ\n","е е́ Е е-е ё"],"ok":"E É E E-E ё"}
+{"fn":"vocabularyApply","args":["е = E\nі = I\ni = Ї\nİstanbul = Стамбул\nß = SS\nkelvin = Кельвін\nσ = Сигма\nǆ = DZ\n","і І i I İ ı"],"ok":"Ї Ї Ї Ї İ ı"}
+{"fn":"vocabularyApply","args":["е = E\nі = I\ni = Ї\nİstanbul = Стамбул\nß = SS\nkelvin = Кельвін\nσ = Сигма\nǆ = DZ\n","İstanbul istanbul ISTANBUL i̇stanbul"],"ok":"Стамбул istanbul ISTANBUL Ї̇stanbul"}
+{"fn":"vocabularyApply","args":["е = E\nі = I\ni = Ї\nİstanbul = Стамбул\nß = SS\nkelvin = Кельвін\nσ = Сигма\nǆ = DZ\n","ß SS ss ẞ"],"ok":"SS SS SS SS"}
+{"fn":"vocabularyApply","args":["е = E\nі = I\ni = Ї\nİstanbul = Стамбул\nß = SS\nkelvin = Кельвін\nσ = Сигма\nǆ = DZ\n","kelvin KELVIN Kelvin"],"ok":"Кельвін Кельвін Кельвін"}
+{"fn":"vocabularyApply","args":["е = E\nі = I\ni = Ї\nİstanbul = Стамбул\nß = SS\nkelvin = Кельвін\nσ = Сигма\nǆ = DZ\n","σ Σ ς"],"ok":"Сигма Сигма Сигма"}
+{"fn":"vocabularyApply","args":["е = E\nі = I\ni = Ї\nİstanbul = Стамбул\nß = SS\nkelvin = Кельвін\nσ = Сигма\nǆ = DZ\n","ǆ ǅ Ǆ"],"ok":"DZ DZ DZ"}
+{"fn":"vocabularyApply","args":["термін0\r\nтермін1\r\nтермін2\r\nтермін3\r\nтермін4\r\nтермін5\r\nтермін6\r\nтермін7\r\nтермін8\r\nтермін9\r\nтермін10\r\nтермін11\r\nтермін12\r\nтермін13\r\nтермін14\r\nтермін15\r\nтермін16\r\nтермін17\r\nтермін18\r\nтермін19\r\nтермін20\r\nтермін21\r\nтермін22\r\nтермін23\r\nтермін24\r\nтермін25\r\nтермін26\r\nтермін27\r\nтермін28\r\nтермін29\r\nтермін30\r\nтермін31\r\nтермін32\r\nтермін33\r\nтермін34\r\nтермін35\r\nтермін36\r\nтермін37\r\nтермін38\r\nтермін39\r\nтермін40\r\nтермін41\r\nтермін42\r\nтермін43\r\nтермін44\r\nтермін45\r\nтермін46\r\nтермін47\r\nтермін48\r\nтермін49\r\nтермін50\r\nтермін51\r\nтермін52\r\nтермін53\r\nтермін54\r\nтермін55\r\nтермін56\r\nтермін57\r\nтермін58\r\nтермін59\r\nтермін60\r\nтермін61\r\nтермін62\r\nтермін63\r\nтермін64\r\nтермін65\r\nтермін66\r\nтермін67\r\nтермін68\r\nтермін69\r\nтермін70\r\nтермін71\r\nтермін72\r\nтермін73\r\nтермін74\r\nтермін75\r\nтермін76\r\nтермін77\r\nтермін78\r\nтермін79\r\nтермін80\r\nтермін81\r\nтермін82\r\nтермін83\r\nтермін84\r\nтермін85\r\nтермін86\r\nтермін87\r\nтермін88\r\nтермін89\r\nтермін90\r\nтермін91\r\nтермін92\r\nтермін93\r\nтермін94\r\nтермін95\r\nтермін96\r\nтермін97\r\nтермін98\r\nтермін99\r\nтермін100\r\nтермін101\r\nтермін102\r\nтермін103\r\nтермін104\r\nтермін105\r\nтермін106\r\nтермін107\r\nтермін108\r\nтермін109\r\nтермін110\r\nтермін111\r\nтермін112\r\nтермін113\r\nтермін114\r\nтермін115\r\nтермін116\r\nтермін117\r\nтермін118\r\nтермін119\r\nдуже-довгий-термін-якого-не-має-бути-в-підказці-бо-він-довший-за-50\nкороткий слово2029 щеодне\u000bвертикальний\fформфід","термін5 і термін119, дуже-довгий-термін"],"ok":"термін5 і термін119, дуже-довгий-термін"}
+{"fn":"vocabularyTerms","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей"],"ok":["Эс","с","Довге","Лігатура","FL","Ідот","Йота","h","dz","кей"]}
+{"fn":"vocabularyApply","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей","ß ss SS ſs sß ẞ"],"ok":"Эс Эс Эс Эс sß Эс"}
+{"fn":"vocabularyApply","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей","s S ſ ß"],"ok":"с С с Эс"}
+{"fn":"vocabularyApply","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей","ﬁ fi FI ﬂ fl FL"],"ok":"Лігатура Лігатура Лігатура FL FL FL"}
+{"fn":"vocabularyApply","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей","İ i̇ i I ı"],"ok":"Ідот Ідот i I ı"}
+{"fn":"vocabularyApply","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей","ΐ ΐ ΐ"],"ok":"Йота Йота Йота"}
+{"fn":"vocabularyApply","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей","ʰ ᴴ"],"ok":"H ᴴ"}
+{"fn":"vocabularyApply","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей","ǆ ǅ Ǆ"],"ok":"dz dz Dz"}
+{"fn":"vocabularyApply","args":["ss = Эс\ns = с\nſ = Довге\nﬁ = Лігатура\nfl = FL\nİ = Ідот\nΐ = Йота\nʰ = h\nǆ = dz\nk = кей","k K K"],"ok":"кей Кей Кей"}
+{"fn":"vocabularyTerms","args":["апи = api\nетапи = Етапи"],"ok":["api","Етапи"]}
+{"fn":"vocabularyApply","args":["апи = api\nетапи = Етапи","ͅапи апиͅ Апи апи"],"ok":"ͅапи апиͅ Api api"}
+{"fn":"vocabularyApply","args":["апи = api\nетапи = Етапи","Е́тапи е́тапи етапи. Етапи"],"ok":"Е́тапи е́тапи Етапи. Етапи"}

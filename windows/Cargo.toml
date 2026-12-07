@@ -1,0 +1,22 @@
+# Voice для Windows. Логіка (core) і смужка (bar) не залежать від системи — їх можна збирати й перевіряти на Mac;
+# app — програма для Windows (трей, клавіші, мікрофон, вставка, вікна).
+[workspace]
+resolver = "2"
+members = ["core", "bar", "app"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "unwind"
+overflow-checks = true
+
+# смужка малюється 60 разів на секунду — навіть у налагоджувальній збірці хай буде швидкою
+[profile.dev.package.voice-bar]
+opt-level = 3

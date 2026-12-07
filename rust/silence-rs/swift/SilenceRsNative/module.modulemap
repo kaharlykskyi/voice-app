@@ -1,0 +1,5 @@
+module SilenceRsNative {
+    header "rust_anything.h"
+    link "silence_rs"
+    export *
+}

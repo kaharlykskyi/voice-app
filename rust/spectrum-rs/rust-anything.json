@@ -1,0 +1,69 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "Spectrum.swift",
+  "language": "swift",
+  "kind": "ffi",
+  "crate_name": "spectrum-rs",
+  "exports": [
+    {
+      "name": "spectrumEnergies",
+      "file": "Spectrum.swift",
+      "line": 59,
+      "params": [
+        {
+          "name": "samples",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[Int16]"
+        },
+        {
+          "name": "chunk",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "Int"
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "[Float]",
+      "prototype": "func spectrumEnergies(_ samples: [Int16], _ chunk: Int) -> [Float]"
+    },
+    {
+      "name": "spectrumLevels",
+      "file": "Spectrum.swift",
+      "line": 64,
+      "params": [
+        {
+          "name": "samples",
+          "ts_type": "int[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[Int16]"
+        },
+        {
+          "name": "chunk",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "Int"
+        }
+      ],
+      "returns": "number[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "[Float]",
+      "prototype": "func spectrumLevels(_ samples: [Int16], _ chunk: Int) -> [Float]"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

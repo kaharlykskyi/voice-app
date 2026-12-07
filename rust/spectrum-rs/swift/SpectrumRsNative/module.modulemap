@@ -1,0 +1,5 @@
+module SpectrumRsNative {
+    header "rust_anything.h"
+    link "spectrum_rs"
+    export *
+}

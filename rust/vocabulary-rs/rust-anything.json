@@ -1,0 +1,69 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "Vocabulary.swift",
+  "language": "swift",
+  "kind": "ffi",
+  "crate_name": "vocabulary-rs",
+  "exports": [
+    {
+      "name": "vocabularyTerms",
+      "file": "Vocabulary.swift",
+      "line": 76,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "[String]",
+      "prototype": "func vocabularyTerms(_ text: String) -> [String]"
+    },
+    {
+      "name": "vocabularyApply",
+      "file": "Vocabulary.swift",
+      "line": 79,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func vocabularyApply(_ text: String, _ s: String) -> String"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "ensureVocabularyFile",
+      "file": "Vocabulary.swift",
+      "line": 20,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    }
+  ],
+  "end_state": "scaffold"
+}

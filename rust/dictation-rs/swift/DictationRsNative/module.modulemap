@@ -1,0 +1,5 @@
+module DictationRsNative {
+    header "rust_anything.h"
+    link "dictation_rs"
+    export *
+}

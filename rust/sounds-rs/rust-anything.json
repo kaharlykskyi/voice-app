@@ -1,0 +1,41 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "Sounds.swift",
+  "language": "swift",
+  "kind": "ffi",
+  "crate_name": "sounds-rs",
+  "exports": [
+    {
+      "name": "soundWAVBase64",
+      "file": "Sounds.swift",
+      "line": 431,
+      "params": [
+        {
+          "name": "set",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "cue",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func soundWAVBase64(_ set: String, _ cue: String) -> String"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

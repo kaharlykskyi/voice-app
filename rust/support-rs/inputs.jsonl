@@ -1,0 +1,269 @@
+{"fn": "ua1", "args": [19.94]}
+{"fn": "ua1", "args": [0.05]}
+{"fn": "ua1", "args": [0.15]}
+{"fn": "ua1", "args": [0.25]}
+{"fn": "ua1", "args": [0.35]}
+{"fn": "ua1", "args": [1.45]}
+{"fn": "ua1", "args": [2.675]}
+{"fn": "ua1", "args": [59.95]}
+{"fn": "ua1", "args": [99.99]}
+{"fn": "ua1", "args": [123.456]}
+{"fn": "ua1", "args": [-0.04]}
+{"fn": "ua1", "args": [1e-09]}
+{"fn": "ua1", "args": [7.25]}
+{"fn": "clock", "args": [0]}
+{"fn": "clock", "args": [0.4]}
+{"fn": "clock", "args": [59.6]}
+{"fn": "clock", "args": [60]}
+{"fn": "clock", "args": [83.4]}
+{"fn": "clock", "args": [599.9]}
+{"fn": "clock", "args": [3599.5]}
+{"fn": "clock", "args": [3600]}
+{"fn": "clock", "args": [7980.2]}
+{"fn": "clock", "args": [86399]}
+{"fn": "clock", "args": [10000000000.0]}
+{"fn": "groupDigits", "args": [0]}
+{"fn": "wordsText", "args": [0]}
+{"fn": "groupDigits", "args": [7]}
+{"fn": "wordsText", "args": [7]}
+{"fn": "groupDigits", "args": [12]}
+{"fn": "wordsText", "args": [12]}
+{"fn": "groupDigits", "args": [999]}
+{"fn": "wordsText", "args": [999]}
+{"fn": "groupDigits", "args": [1000]}
+{"fn": "wordsText", "args": [1000]}
+{"fn": "groupDigits", "args": [1245]}
+{"fn": "wordsText", "args": [1245]}
+{"fn": "groupDigits", "args": [12345]}
+{"fn": "wordsText", "args": [12345]}
+{"fn": "groupDigits", "args": [999999]}
+{"fn": "wordsText", "args": [999999]}
+{"fn": "groupDigits", "args": [1000000]}
+{"fn": "wordsText", "args": [1000000]}
+{"fn": "groupDigits", "args": [1234567890]}
+{"fn": "wordsText", "args": [1234567890]}
+{"fn": "groupDigits", "args": [-1]}
+{"fn": "wordsText", "args": [-1]}
+{"fn": "groupDigits", "args": [-1000]}
+{"fn": "wordsText", "args": [-1000]}
+{"fn": "groupDigits", "args": [-123456]}
+{"fn": "wordsText", "args": [-123456]}
+{"fn": "groupDigits", "args": [9223372036854775807]}
+{"fn": "wordsText", "args": [9223372036854775807]}
+{"fn": "groupDigits", "args": [-9223372036854775808]}
+{"fn": "wordsText", "args": [-9223372036854775808]}
+{"fn": "uaPlural", "args": [0, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [1, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [2, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [4, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [5, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [11, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [12, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [14, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [21, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [22, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [25, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [101, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [111, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [112, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [1001, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [-1, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [-2, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [-11, "диктовка", "диктовки", "диктовок"]}
+{"fn": "uaPlural", "args": [-21, "диктовка", "диктовки", "диктовок"]}
+{"fn": "wordCount", "args": ["Привіт, як справи? Сьогодні гарна погода."]}
+{"fn": "snippet", "args": ["Привіт, як справи? Сьогодні гарна погода.", 0]}
+{"fn": "snippet", "args": ["Привіт, як справи? Сьогодні гарна погода.", 1]}
+{"fn": "snippet", "args": ["Привіт, як справи? Сьогодні гарна погода.", 5]}
+{"fn": "snippet", "args": ["Привіт, як справи? Сьогодні гарна погода.", 10]}
+{"fn": "snippet", "args": ["Привіт, як справи? Сьогодні гарна погода.", 20]}
+{"fn": "snippet", "args": ["Привіт, як справи? Сьогодні гарна погода.", 40]}
+{"fn": "snippet", "args": ["Привіт, як справи? Сьогодні гарна погода.", 80]}
+{"fn": "snippet", "args": ["Привіт, як справи? Сьогодні гарна погода.", 1000]}
+{"fn": "jstr", "args": ["Привіт, як справи? Сьогодні гарна погода."]}
+{"fn": "keyTail", "args": ["Привіт, як справи? Сьогодні гарна погода."]}
+{"fn": "wordCount", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell."]}
+{"fn": "snippet", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell.", 0]}
+{"fn": "snippet", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell.", 1]}
+{"fn": "snippet", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell.", 5]}
+{"fn": "snippet", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell.", 10]}
+{"fn": "snippet", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell.", 20]}
+{"fn": "snippet", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell.", 40]}
+{"fn": "snippet", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell.", 80]}
+{"fn": "snippet", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell.", 1000]}
+{"fn": "jstr", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell."]}
+{"fn": "keyTail", "args": ["Ну, э-э, давайте начнём с API, потом Laravel и Shell."]}
+{"fn": "wordCount", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме "]}
+{"fn": "snippet", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме ", 0]}
+{"fn": "snippet", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме ", 1]}
+{"fn": "snippet", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме ", 5]}
+{"fn": "snippet", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме ", 10]}
+{"fn": "snippet", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме ", 20]}
+{"fn": "snippet", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме ", 40]}
+{"fn": "snippet", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме ", 80]}
+{"fn": "snippet", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме ", 1000]}
+{"fn": "jstr", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме "]}
+{"fn": "keyTail", "args": ["  слово\tдругое\nтретье\r\nчетвёртое пятое шосте　сьоме "]}
+{"fn": "wordCount", "args": ["одне тонке вузьке математичне огам"]}
+{"fn": "snippet", "args": ["одне тонке вузьке математичне огам", 0]}
+{"fn": "snippet", "args": ["одне тонке вузьке математичне огам", 1]}
+{"fn": "snippet", "args": ["одне тонке вузьке математичне огам", 5]}
+{"fn": "snippet", "args": ["одне тонке вузьке математичне огам", 10]}
+{"fn": "snippet", "args": ["одне тонке вузьке математичне огам", 20]}
+{"fn": "snippet", "args": ["одне тонке вузьке математичне огам", 40]}
+{"fn": "snippet", "args": ["одне тонке вузьке математичне огам", 80]}
+{"fn": "snippet", "args": ["одне тонке вузьке математичне огам", 1000]}
+{"fn": "jstr", "args": ["одне тонке вузьке математичне огам"]}
+{"fn": "keyTail", "args": ["одне тонке вузьке математичне огам"]}
+{"fn": "wordCount", "args": ["е́ще ра́з — і все…"]}
+{"fn": "snippet", "args": ["е́ще ра́з — і все…", 0]}
+{"fn": "snippet", "args": ["е́ще ра́з — і все…", 1]}
+{"fn": "snippet", "args": ["е́ще ра́з — і все…", 5]}
+{"fn": "snippet", "args": ["е́ще ра́з — і все…", 10]}
+{"fn": "snippet", "args": ["е́ще ра́з — і все…", 20]}
+{"fn": "snippet", "args": ["е́ще ра́з — і все…", 40]}
+{"fn": "snippet", "args": ["е́ще ра́з — і все…", 80]}
+{"fn": "snippet", "args": ["е́ще ра́з — і все…", 1000]}
+{"fn": "jstr", "args": ["е́ще ра́з — і все…"]}
+{"fn": "keyTail", "args": ["е́ще ра́з — і все…"]}
+{"fn": "wordCount", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор"]}
+{"fn": "snippet", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор", 0]}
+{"fn": "snippet", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор", 1]}
+{"fn": "snippet", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор", 5]}
+{"fn": "snippet", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор", 10]}
+{"fn": "snippet", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор", 20]}
+{"fn": "snippet", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор", 40]}
+{"fn": "snippet", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор", 80]}
+{"fn": "snippet", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор", 1000]}
+{"fn": "jstr", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор"]}
+{"fn": "keyTail", "args": ["👍🏽 емодзі 👨‍👩‍👧 сім'я 🇺🇦 прапор"]}
+{"fn": "wordCount", "args": ["\n\n  Перший рядок\nДругий рядок\n\n"]}
+{"fn": "snippet", "args": ["\n\n  Перший рядок\nДругий рядок\n\n", 0]}
+{"fn": "snippet", "args": ["\n\n  Перший рядок\nДругий рядок\n\n", 1]}
+{"fn": "snippet", "args": ["\n\n  Перший рядок\nДругий рядок\n\n", 5]}
+{"fn": "snippet", "args": ["\n\n  Перший рядок\nДругий рядок\n\n", 10]}
+{"fn": "snippet", "args": ["\n\n  Перший рядок\nДругий рядок\n\n", 20]}
+{"fn": "snippet", "args": ["\n\n  Перший рядок\nДругий рядок\n\n", 40]}
+{"fn": "snippet", "args": ["\n\n  Перший рядок\nДругий рядок\n\n", 80]}
+{"fn": "snippet", "args": ["\n\n  Перший рядок\nДругий рядок\n\n", 1000]}
+{"fn": "jstr", "args": ["\n\n  Перший рядок\nДругий рядок\n\n"]}
+{"fn": "keyTail", "args": ["\n\n  Перший рядок\nДругий рядок\n\n"]}
+{"fn": "wordCount", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком"]}
+{"fn": "snippet", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком", 0]}
+{"fn": "snippet", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком", 1]}
+{"fn": "snippet", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком", 5]}
+{"fn": "snippet", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком", 10]}
+{"fn": "snippet", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком", 20]}
+{"fn": "snippet", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком", 40]}
+{"fn": "snippet", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком", 80]}
+{"fn": "snippet", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком", 1000]}
+{"fn": "jstr", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком"]}
+{"fn": "keyTail", "args": ["рядок\ńз наголосом\n‍і з'єднувачем\n️і селектором\nःі знаком"]}
+{"fn": "wordCount", "args": ["a\r\nb\rcd e"]}
+{"fn": "snippet", "args": ["a\r\nb\rcd e", 0]}
+{"fn": "snippet", "args": ["a\r\nb\rcd e", 1]}
+{"fn": "snippet", "args": ["a\r\nb\rcd e", 5]}
+{"fn": "snippet", "args": ["a\r\nb\rcd e", 10]}
+{"fn": "snippet", "args": ["a\r\nb\rcd e", 20]}
+{"fn": "snippet", "args": ["a\r\nb\rcd e", 40]}
+{"fn": "snippet", "args": ["a\r\nb\rcd e", 80]}
+{"fn": "snippet", "args": ["a\r\nb\rcd e", 1000]}
+{"fn": "jstr", "args": ["a\r\nb\rcd e"]}
+{"fn": "keyTail", "args": ["a\r\nb\rcd e"]}
+{"fn": "wordCount", "args": [""]}
+{"fn": "snippet", "args": ["", 0]}
+{"fn": "snippet", "args": ["", 1]}
+{"fn": "snippet", "args": ["", 5]}
+{"fn": "snippet", "args": ["", 10]}
+{"fn": "snippet", "args": ["", 20]}
+{"fn": "snippet", "args": ["", 40]}
+{"fn": "snippet", "args": ["", 80]}
+{"fn": "snippet", "args": ["", 1000]}
+{"fn": "jstr", "args": [""]}
+{"fn": "keyTail", "args": [""]}
+{"fn": "wordCount", "args": ["   "]}
+{"fn": "snippet", "args": ["   ", 0]}
+{"fn": "snippet", "args": ["   ", 1]}
+{"fn": "snippet", "args": ["   ", 5]}
+{"fn": "snippet", "args": ["   ", 10]}
+{"fn": "snippet", "args": ["   ", 20]}
+{"fn": "snippet", "args": ["   ", 40]}
+{"fn": "snippet", "args": ["   ", 80]}
+{"fn": "snippet", "args": ["   ", 1000]}
+{"fn": "jstr", "args": ["   "]}
+{"fn": "keyTail", "args": ["   "]}
+{"fn": "wordCount", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!"]}
+{"fn": "snippet", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!", 0]}
+{"fn": "snippet", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!", 1]}
+{"fn": "snippet", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!", 5]}
+{"fn": "snippet", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!", 10]}
+{"fn": "snippet", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!", 20]}
+{"fn": "snippet", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!", 40]}
+{"fn": "snippet", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!", 80]}
+{"fn": "snippet", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!", 1000]}
+{"fn": "jstr", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!"]}
+{"fn": "keyTail", "args": ["Їжак їв їжу. Ґанок, є, ї, й — український алфавіт!"]}
+{"fn": "snippet", "args": [null, 10]}
+{"fn": "snippet", "args": ["Дуже довгий текст диктовки, який треба обрізати до кількох слів", 24]}
+{"fn": "snippet", "args": ["слово      пробіли", 7]}
+{"fn": "jstr", "args": ["шлях/до/файлу"]}
+{"fn": "jstr", "args": ["лапки \"так\" і \\слеш"]}
+{"fn": "jstr", "args": ["\u0000\u0001\u001f"]}
+{"fn": "jstr", "args": ["\b\f\u000b"]}
+{"fn": "jstr", "args": ["Привіт 👋"]}
+{"fn": "jstr", "args": ["é"]}
+{"fn": "jnum", "args": [0.15, 2]}
+{"fn": "jnum", "args": [49.72, 2]}
+{"fn": "jnum", "args": [0.000123456, 6]}
+{"fn": "jnum", "args": [1.5, 2]}
+{"fn": "jnum", "args": [2.345, 2]}
+{"fn": "jnum", "args": [0.0015, 6]}
+{"fn": "jnum", "args": [1234.5678, 2]}
+{"fn": "jnum", "args": [-0.0001, 2]}
+{"fn": "jnum", "args": [12.5, 0]}
+{"fn": "jnum", "args": [0.125, 2]}
+{"fn": "jint", "args": [null]}
+{"fn": "jint", "args": [0]}
+{"fn": "jint", "args": [42]}
+{"fn": "jint", "args": [-7]}
+{"fn": "jint", "args": [1234567]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789abcdef"]}
+{"fn": "looksLikeKey", "args": ["0123456789ABCDEF0123456789ABCDEF"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF\n"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF\r\n"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF\r"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF "]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF\u000b"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF\f"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF\n\n"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF "]}
+{"fn": "looksLikeKey", "args": [" 0123456789abcdef0123456789ABCDEF"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDE"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF0"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789abcdeg"]}
+{"fn": "looksLikeKey", "args": ["０123456789abcdef0123456789ABCDEF"]}
+{"fn": "looksLikeKey", "args": ["0123456789abcdef0123456789ABCDEF "]}
+{"fn": "looksLikeKey", "args": ["\n0123456789abcdef0123456789ABCDEF"]}
+{"fn": "startIndex", "args": [["11111111111111111111111111aaaaaa", "22222222222222222222222222bbbbbb", "33333333333333333333333333cccccc"], null]}
+{"fn": "startIndex", "args": [["11111111111111111111111111aaaaaa", "22222222222222222222222222bbbbbb", "33333333333333333333333333cccccc"], "aaaaaa"]}
+{"fn": "startIndex", "args": [["11111111111111111111111111aaaaaa", "22222222222222222222222222bbbbbb", "33333333333333333333333333cccccc"], "bbbbbb"]}
+{"fn": "startIndex", "args": [["11111111111111111111111111aaaaaa", "22222222222222222222222222bbbbbb", "33333333333333333333333333cccccc"], "cccccc"]}
+{"fn": "startIndex", "args": [["11111111111111111111111111aaaaaa", "22222222222222222222222222bbbbbb", "33333333333333333333333333cccccc"], "dddddd"]}
+{"fn": "startIndex", "args": [["11111111111111111111111111aaaaaa", "22222222222222222222222222bbbbbb", "33333333333333333333333333cccccc"], ""]}
+{"fn": "startIndex", "args": [["11111111111111111111111111aaaaaa", "22222222222222222222222222bbbbbb", "33333333333333333333333333cccccc"], "cccccC"]}
+{"fn": "startIndex", "args": [["xxxxxе́", "yyyyyé"], "xxxé"]}
+{"fn": "startIndex", "args": [[], "abc"]}
+{"fn": "levelFromRMS", "args": [0.0]}
+{"fn": "levelFromRMS", "args": [1e-06]}
+{"fn": "levelFromRMS", "args": [0.0025]}
+{"fn": "levelFromRMS", "args": [0.00251]}
+{"fn": "levelFromRMS", "args": [0.01]}
+{"fn": "levelFromRMS", "args": [0.0316]}
+{"fn": "levelFromRMS", "args": [0.1]}
+{"fn": "levelFromRMS", "args": [0.25]}
+{"fn": "levelFromRMS", "args": [0.5]}
+{"fn": "levelFromRMS", "args": [1.0]}
+{"fn": "levelFromRMS", "args": [1.5]}
+{"fn": "levelFromRMS", "args": [-0.1]}

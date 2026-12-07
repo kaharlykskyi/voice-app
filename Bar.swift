@@ -154,6 +154,83 @@ final class LevelHistory {
     }
 }
 
+/// Стрічка спектра: картинка 120 стовпчиків × 28 рядків; новий стовпчик дописується праворуч, решта зсувається.
+/// Кожен шматок звуку — стовпчик пікселів, яскравість — сила звуку на цій висоті (смуги — SpectrumAnalyzer).
+final class SpectrumTape {
+    static let columns = 120
+    private let rows = SpectrumAnalyzer.bands
+    private var px: [UInt8]
+    private var prev: [Float]
+    private(set) var lastT = 0.0
+    private(set) var period = 0.0213              // середній проміжок між стовпчиками
+    private(set) var image: CGImage?
+
+    init() {
+        px = [UInt8](repeating: 0, count: Self.columns * SpectrumAnalyzer.bands * 4)
+        prev = [Float](repeating: 0, count: SpectrumAnalyzer.bands)
+    }
+
+    func reset() {
+        for i in px.indices { px[i] = 0 }
+        for i in prev.indices { prev[i] = 0 }
+        lastT = 0
+        image = nil
+    }
+
+    func add(_ levels: [Float], at t: Double) {
+        if lastT > 0 { period += (min(0.05, max(0.005, t - lastT)) - period) * 0.1 }
+        lastT = t
+        let w = Self.columns, stride = w * 4
+        px.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            for r in 0..<rows {
+                let row = base.advanced(by: r * stride)
+                memmove(row, row.advanced(by: 4), stride - 4)
+            }
+        }
+        for r in 0..<rows {
+            let band = rows - 1 - r                                   // угорі — високі частоти
+            let v = 0.65 * levels[band] + 0.35 * prev[band]           // легке згладження в часі
+            prev[band] = levels[band]
+            let (cr, cg, cb, ca) = Self.heat(Double(v))
+            let i = r * stride + (w - 1) * 4
+            px[i] = UInt8(cr * ca * 255); px[i + 1] = UInt8(cg * ca * 255); px[i + 2] = UInt8(cb * ca * 255); px[i + 3] = UInt8(ca * 255)
+        }
+        image = makeImage()
+    }
+
+    /// Тиша — прозоро; далі жар → бурштин → нитка → майже біле.
+    static func heat(_ v: Double) -> (Double, Double, Double, Double) {
+        let a = smooth(0.1, 0.45, v)
+        let c: RGB
+        if v < 0.5 {
+            c = Palette.ember
+        } else if v < 0.78 {
+            c = Palette.ember.mix(Palette.amber, (v - 0.5) / 0.28)
+        } else if v < 0.93 {
+            c = Palette.amber.mix(Palette.filament, (v - 0.78) / 0.15)
+        } else {
+            c = Palette.filament.mix(RGB(1, 0.97, 0.92), (v - 0.93) / 0.07)
+        }
+        return (c.r, c.g, c.b, a)
+    }
+
+    private static func smooth(_ e0: Double, _ e1: Double, _ x: Double) -> Double {
+        let t = min(1, max(0, (x - e0) / (e1 - e0)))
+        return t * t * (3 - 2 * t)
+    }
+
+    private func makeImage() -> CGImage? {
+        let w = Self.columns
+        return px.withUnsafeMutableBytes { raw -> CGImage? in
+            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: rows, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            return ctx.makeImage()
+        }
+    }
+}
+
 final class BarModel: ObservableObject {
     /// Анімація йде, лише поки смужку видно.
     @Published var running = false

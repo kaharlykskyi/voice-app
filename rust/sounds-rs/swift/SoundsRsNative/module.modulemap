@@ -1,0 +1,5 @@
+module SoundsRsNative {
+    header "rust_anything.h"
+    link "sounds_rs"
+    export *
+}

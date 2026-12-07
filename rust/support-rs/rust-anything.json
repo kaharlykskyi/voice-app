@@ -1,0 +1,461 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "Support.swift",
+  "language": "swift",
+  "kind": "ffi",
+  "crate_name": "support-rs",
+  "exports": [
+    {
+      "name": "ua1",
+      "file": "Support.swift",
+      "line": 38,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func ua1(_ v: Double) -> String"
+    },
+    {
+      "name": "clock",
+      "file": "Support.swift",
+      "line": 41,
+      "params": [
+        {
+          "name": "seconds",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func clock(_ seconds: Double) -> String"
+    },
+    {
+      "name": "groupDigits",
+      "file": "Support.swift",
+      "line": 47,
+      "params": [
+        {
+          "name": "n",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "Int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func groupDigits(_ n: Int) -> String"
+    },
+    {
+      "name": "uaPlural",
+      "file": "Support.swift",
+      "line": 58,
+      "params": [
+        {
+          "name": "n",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "Int"
+        },
+        {
+          "name": "one",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "few",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "many",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func uaPlural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String"
+    },
+    {
+      "name": "wordCount",
+      "file": "Support.swift",
+      "line": 65,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Int",
+      "prototype": "func wordCount(_ s: String) -> Int"
+    },
+    {
+      "name": "wordsText",
+      "file": "Support.swift",
+      "line": 66,
+      "params": [
+        {
+          "name": "n",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "Int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func wordsText(_ n: Int) -> String"
+    },
+    {
+      "name": "snippet",
+      "file": "Support.swift",
+      "line": 69,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "String?"
+        },
+        {
+          "name": "n",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "Int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func snippet(_ s: String?, _ n: Int) -> String"
+    },
+    {
+      "name": "jstr",
+      "file": "Support.swift",
+      "line": 97,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "String?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func jstr(_ s: String?) -> String"
+    },
+    {
+      "name": "jint",
+      "file": "Support.swift",
+      "line": 103,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "int | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "Int?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func jint(_ v: Int?) -> String"
+    },
+    {
+      "name": "jnum",
+      "file": "Support.swift",
+      "line": 104,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "number | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double?"
+        },
+        {
+          "name": "digits",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "Int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func jnum(_ v: Double?, _ digits: Int) -> String"
+    },
+    {
+      "name": "jbool",
+      "file": "Support.swift",
+      "line": 105,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false,
+          "native_type": "Bool"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func jbool(_ v: Bool) -> String"
+    },
+    {
+      "name": "keyTail",
+      "file": "Support.swift",
+      "line": 131,
+      "params": [
+        {
+          "name": "key",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func keyTail(_ key: String) -> String"
+    },
+    {
+      "name": "looksLikeKey",
+      "file": "Support.swift",
+      "line": 143,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Bool",
+      "prototype": "func looksLikeKey(_ s: String) -> Bool"
+    },
+    {
+      "name": "startIndex",
+      "file": "Support.swift",
+      "line": 157,
+      "params": [
+        {
+          "name": "keys",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "[String]"
+        },
+        {
+          "name": "lastGood",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "String?"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Int",
+      "prototype": "func startIndex(_ keys: [String], lastGood: String?) -> Int"
+    },
+    {
+      "name": "levelFromRMS",
+      "file": "Support.swift",
+      "line": 220,
+      "params": [
+        {
+          "name": "rms",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Float"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Float",
+      "prototype": "func levelFromRMS(_ rms: Float) -> Float"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "monoNow",
+      "file": "Support.swift",
+      "line": 17,
+      "reason": "takes nothing and reads the clock or randomness (`DispatchTime.now`): one recorded case is one moment"
+    },
+    {
+      "name": "ms",
+      "file": "Support.swift",
+      "line": 18,
+      "reason": "reads the clock through monoNow()"
+    },
+    {
+      "name": "iso",
+      "file": "Support.swift",
+      "line": 33,
+      "reason": "uses the Foundation type `Date`"
+    },
+    {
+      "name": "log",
+      "file": "Support.swift",
+      "line": 78,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "jobj",
+      "file": "Support.swift",
+      "line": 106,
+      "reason": "uses a tuple"
+    },
+    {
+      "name": "appendLine",
+      "file": "Support.swift",
+      "line": 111,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "loadKeys",
+      "file": "Support.swift",
+      "line": 124,
+      "reason": "reads keys.txt (secret API keys) from the user's data folder"
+    },
+    {
+      "name": "saveKeyFirst",
+      "file": "Support.swift",
+      "line": 134,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "lastGoodKeyTail",
+      "file": "Support.swift",
+      "line": 148,
+      "reason": "reads history.jsonl from the user's data folder"
+    },
+    {
+      "name": "le32",
+      "file": "Support.swift",
+      "line": 164,
+      "reason": "uses the Foundation type `Data`"
+    },
+    {
+      "name": "le16",
+      "file": "Support.swift",
+      "line": 165,
+      "reason": "uses the Foundation type `Data`"
+    },
+    {
+      "name": "wavHeader",
+      "file": "Support.swift",
+      "line": 168,
+      "reason": "has a default that names `wavRate`, which the wrapper cannot see"
+    },
+    {
+      "name": "makeWAV",
+      "file": "Support.swift",
+      "line": 177,
+      "reason": "uses the Foundation type `Data`"
+    },
+    {
+      "name": "repairWAV",
+      "file": "Support.swift",
+      "line": 185,
+      "reason": "rewrites the header of a file on disk"
+    },
+    {
+      "name": "wavSeconds",
+      "file": "Support.swift",
+      "line": 199,
+      "reason": "uses the Foundation type `Data`"
+    }
+  ],
+  "end_state": "scaffold"
+}

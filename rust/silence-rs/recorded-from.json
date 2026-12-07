@@ -1,0 +1,15 @@
+{
+  "unit": "Silence.swift",
+  "files": 1,
+  "fingerprint": "e723beb934ee7b30",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 734,
+  "cases_hash": "16302f82c9e15dd5",
+  "generated": 941,
+  "dropped": 0,
+  "inapplicable": 207
+}

@@ -1,0 +1,15 @@
+{
+  "unit": "Sounds.swift",
+  "files": 1,
+  "fingerprint": "d10174d4b4f45e00",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 268,
+  "cases_hash": "2d4e7a9b778e4c3c",
+  "generated": 268,
+  "dropped": 0,
+  "inapplicable": 0
+}

@@ -1,0 +1,76 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "Usage.swift",
+  "language": "swift",
+  "kind": "ffi",
+  "crate_name": "usage-rs",
+  "exports": [
+    {
+      "name": "parseUsd",
+      "file": "Usage.swift",
+      "line": 12,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "number | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Double?",
+      "prototype": "func parseUsd(_ s: String) -> Double?"
+    },
+    {
+      "name": "usd",
+      "file": "Usage.swift",
+      "line": 18,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func usd(_ v: Double) -> String"
+    },
+    {
+      "name": "spokenTime",
+      "file": "Usage.swift",
+      "line": 25,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func spokenTime(_ s: Double) -> String"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

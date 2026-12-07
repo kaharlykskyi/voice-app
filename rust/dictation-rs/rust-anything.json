@@ -1,0 +1,62 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "Dictation.swift",
+  "language": "swift",
+  "kind": "ffi",
+  "crate_name": "dictation-rs",
+  "exports": [
+    {
+      "name": "dictationDeadline",
+      "file": "Dictation.swift",
+      "line": 25,
+      "params": [
+        {
+          "name": "audioS",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false,
+          "native_type": "Double"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "Double",
+      "prototype": "func dictationDeadline(_ audioS: Double) -> Double"
+    },
+    {
+      "name": "tidyText",
+      "file": "Dictation.swift",
+      "line": 262,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "func tidyText(_ s: String) -> String"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "dictate",
+      "file": "Dictation.swift",
+      "line": 55,
+      "reason": "uses the Foundation type `Data`"
+    }
+  ],
+  "end_state": "scaffold"
+}

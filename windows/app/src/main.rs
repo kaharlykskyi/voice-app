@@ -1,0 +1,516 @@
+//! Voice для Windows — диктовка: двічі Alt → говориш → ще раз Alt → текст під курсором (і в історії).
+//! Живе в треї біля годинника. Те саме, що Voice для Mac: ті самі звуки, смужка, історія, налаштування.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+use std::time::{Duration, Instant};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use voice::controller::{Controller, Notifier, ShellCmd, UserEvent};
+use voice::gui::GuiWindow;
+use voice::model::Phase;
+use voice::ui::panel::{self, Page};
+use voice::{platform, theme, windows_ui};
+use voice_core::time::mono_now;
+use voice_core::vlog;
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{ElementState, StartCause, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{Key, NamedKey};
+use winit::window::{WindowId, WindowLevel};
+
+struct MenuIds {
+    history: tray_icon::menu::MenuId,
+    paste: tray_icon::menu::MenuId,
+    copy: tray_icon::menu::MenuId,
+    quit: tray_icon::menu::MenuId,
+}
+
+struct Shell {
+    ctl: Controller,
+    notifier: Notifier,
+    panel: Option<GuiWindow>,
+    panel_h: f32,
+    panel_shown_at: f64,
+    history: Option<GuiWindow>,
+    sounds: Option<GuiWindow>,
+    win_ui: windows_ui::WindowsUi,
+    tray: Option<TrayIcon>,
+    tray_phase: Option<Phase>,
+    tray_rect: Option<(f64, f64, f64, f64)>,
+    menu: Option<MenuIds>,
+    started: bool,
+}
+
+fn setup_ctx(ctx: &egui::Context) {
+    theme::install_fonts(ctx);
+    theme::install_style(ctx);
+}
+
+impl Shell {
+    // MARK: - Трей
+
+    fn make_tray(&mut self) {
+        let menu = Menu::new();
+        let history = MenuItem::new("Історія диктовок…\tCtrl+Alt+H", true, None);
+        let paste = MenuItem::new("Вставити останнє\tCtrl+Alt+V", true, None);
+        let copy = MenuItem::new("Скопіювати останнє\tCtrl+Alt+C", true, None);
+        let quit = MenuItem::new("Вийти з Voice", true, None);
+        let _ = menu.append_items(&[&history, &paste, &copy, &PredefinedMenuItem::separator(), &quit]);
+        self.menu = Some(MenuIds { history: history.id().clone(), paste: paste.id().clone(), copy: copy.id().clone(), quit: quit.id().clone() });
+        let n = self.notifier.clone();
+        TrayIconEvent::set_event_handler(Some(move |e| n.send(UserEvent::Tray(e))));
+        let n = self.notifier.clone();
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e| n.send(UserEvent::Menu(e)))));
+        let icon = voice::trayicon::icon(Phase::Idle);
+        match TrayIconBuilder::new()
+            .with_icon(icon)
+            .with_tooltip("Voice — двічі Alt, щоб диктувати")
+            .with_menu(Box::new(menu))
+            .with_menu_on_left_click(false)
+            .build()
+        {
+            Ok(t) => self.tray = Some(t),
+            Err(e) => vlog!("трей: {e}"),
+        }
+        self.tray_phase = Some(Phase::Idle);
+    }
+
+    fn set_tray_phase(&mut self, p: Phase) {
+        if self.tray_phase == Some(p) {
+            return;
+        }
+        self.tray_phase = Some(p);
+        if let Some(t) = &self.tray {
+            let _ = t.set_icon(Some(voice::trayicon::icon(p)));
+        }
+    }
+
+    fn tray_event(&mut self, el: &ActiveEventLoop, e: TrayIconEvent) {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = e {
+            self.tray_rect = Some((rect.position.x, rect.position.y, rect.size.width as f64, rect.size.height as f64));
+            if self.ctl.panel_open {
+                self.close_panel();
+            } else if mono_now() - self.ctl.panel_closed_at > 0.25 {
+                self.open_panel(el, None);
+            }
+        }
+    }
+
+    fn menu_event(&mut self, el: &ActiveEventLoop, e: MenuEvent) {
+        let Some(m) = &self.menu else { return };
+        let id = e.id;
+        if id == m.history {
+            self.ctl.handle(UserEvent::Key(platform::KeyAction::History));
+        } else if id == m.paste {
+            self.ctl.handle(UserEvent::Key(platform::KeyAction::PasteLast));
+        } else if id == m.copy {
+            self.ctl.handle(UserEvent::Key(platform::KeyAction::CopyLast));
+        } else if id == m.quit {
+            self.quit(el);
+        }
+    }
+
+    // MARK: - Панель
+
+    fn ensure_panel(&mut self, el: &ActiveEventLoop) {
+        if self.panel.is_some() {
+            return;
+        }
+        let attrs = winit::window::Window::default_attributes()
+            .with_title("Voice")
+            .with_inner_size(LogicalSize::new(panel::WIDTH as f64, self.panel_h as f64))
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_visible(false)
+            .with_window_level(WindowLevel::AlwaysOnTop);
+        #[cfg(windows)]
+        let attrs = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attrs.with_skip_taskbar(true)
+        };
+        self.panel = GuiWindow::new(el, attrs, setup_ctx);
+        if let Some(p) = &self.panel {
+            platform::style_popup(&p.window);
+        }
+    }
+
+    /// Поставити панель біля значка в треї (над панеллю задач, праворуч — під значок).
+    fn place_panel(&mut self) {
+        let Some(p) = &self.panel else { return };
+        let scale = p.window.scale_factor();
+        let w = panel::WIDTH as f64 * scale;
+        let h = self.panel_h as f64 * scale;
+        let (tx, ty, tw, th) = match self.tray_rect {
+            Some(r) => r,
+            None => {
+                let a = platform::bar_area();
+                (a.right as f64 - 120.0, a.bottom as f64, 24.0, 24.0)
+            }
+        };
+        let area = platform::work_area_at((tx + tw / 2.0) as i32, (ty + th / 2.0) as i32);
+        let margin = 12.0 * scale;
+        let x = (tx + tw / 2.0 - w / 2.0).clamp(area.left as f64 + margin, area.right as f64 - w - margin);
+        // панель задач унизу — над нею; згори — під нею
+        let y = if ty + th / 2.0 > (area.top + area.bottom) as f64 / 2.0 {
+            area.bottom as f64 - h - margin
+        } else {
+            area.top as f64 + margin
+        };
+        p.window.set_outer_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    }
+
+    fn open_panel(&mut self, el: &ActiveEventLoop, page: Option<Page>) {
+        self.ensure_panel(el);
+        self.ctl.panel.login = platform::launch_at_login();
+        self.ctl.panel.vocabulary_size = voice_core::logic::vocabulary_terms(&voice_core::logic::dictionary_text()).len();
+        self.ctl.panel.page = page.unwrap_or(Page::Main);
+        self.ctl.refresh();
+        self.place_panel();
+        if let Some(p) = &mut self.panel {
+            p.window.set_visible(true);
+            p.window.focus_window();
+            p.request_repaint();
+        }
+        self.ctl.panel_open = true;
+        self.panel_shown_at = mono_now();
+    }
+
+    fn close_panel(&mut self) {
+        if !self.ctl.panel_open {
+            return;
+        }
+        if let Some(p) = &self.panel {
+            p.window.set_visible(false);
+        }
+        self.ctl.panel_open = false;
+        self.ctl.panel_closed_at = mono_now();
+        self.ctl.panel.page = Page::Main;
+        self.ctl.panel.copied_id = None;
+    }
+
+    fn paint_panel(&mut self) {
+        let Some(p) = self.panel.as_mut() else { return };
+        let mut actions = Vec::new();
+        let mut used = 0.0f32;
+        let ctl = &mut self.ctl;
+        p.paint(|ui| {
+            panel::panel_ui(ui, &mut ctl.panel, &ctl.store, &ctl.retrying, &mut actions);
+            used = ui.min_rect().height();
+        });
+        // висота — за вмістом, нижній край на місці
+        if used > 80.0 && (used - self.panel_h).abs() > 0.5 {
+            self.panel_h = used;
+            let _ = p.window.request_inner_size(LogicalSize::new(panel::WIDTH as f64, used as f64));
+            self.place_panel();
+            if let Some(p) = &mut self.panel {
+                p.request_repaint();
+            }
+        }
+        for a in actions {
+            self.ctl.panel_action(a);
+        }
+    }
+
+    // MARK: - Вікна «Історія» і «Звуки»
+
+    fn open_history(&mut self, el: &ActiveEventLoop) {
+        if self.history.is_none() {
+            let attrs = winit::window::Window::default_attributes()
+                .with_title("Voice — історія")
+                .with_inner_size(LogicalSize::new(voice::ui::history::WINDOW_SIZE.x as f64, voice::ui::history::WINDOW_SIZE.y as f64))
+                .with_min_inner_size(LogicalSize::new(voice::ui::history::MIN_SIZE.x as f64, voice::ui::history::MIN_SIZE.y as f64))
+                .with_theme(Some(winit::window::Theme::Dark))
+                .with_window_icon(voice::trayicon::window_icon());
+            self.history = GuiWindow::new(el, attrs, setup_ctx);
+        }
+        if let Some(w) = &mut self.history {
+            w.window.set_visible(true);
+            w.window.set_minimized(false);
+            w.window.focus_window();
+            w.request_repaint();
+        }
+    }
+
+    fn open_sounds(&mut self, el: &ActiveEventLoop) {
+        if self.sounds.is_none() {
+            let attrs = winit::window::Window::default_attributes()
+                .with_title("Voice — звуки")
+                .with_inner_size(LogicalSize::new(voice::ui::sounds::WINDOW_SIZE.x as f64, voice::ui::sounds::WINDOW_SIZE.y as f64))
+                .with_min_inner_size(LogicalSize::new(voice::ui::sounds::MIN_SIZE.x as f64, voice::ui::sounds::MIN_SIZE.y as f64))
+                .with_theme(Some(winit::window::Theme::Dark))
+                .with_window_icon(voice::trayicon::window_icon());
+            self.sounds = GuiWindow::new(el, attrs, setup_ctx);
+        }
+        self.win_ui.sounds_opened(&self.ctl);
+        if let Some(w) = &mut self.sounds {
+            w.window.set_visible(true);
+            w.window.set_minimized(false);
+            w.window.focus_window();
+            w.request_repaint();
+        }
+    }
+
+    fn close_history(&mut self) {
+        if let Some(w) = &self.history {
+            w.window.set_visible(false);
+        }
+        self.win_ui.history_closed(&mut self.ctl);
+    }
+
+    fn close_sounds(&mut self) {
+        if let Some(w) = &self.sounds {
+            w.window.set_visible(false);
+        }
+    }
+
+    // MARK: - Команди програми
+
+    fn run_shell(&mut self, el: &ActiveEventLoop) {
+        let cmds: Vec<ShellCmd> = std::mem::take(&mut self.ctl.shell);
+        for c in cmds {
+            match c {
+                ShellCmd::OpenPanel(page) => self.open_panel(el, page),
+                ShellCmd::ClosePanel => self.close_panel(),
+                ShellCmd::TogglePanel => {
+                    if self.ctl.panel_open {
+                        self.close_panel()
+                    } else {
+                        self.open_panel(el, None)
+                    }
+                }
+                ShellCmd::OpenHistory => {
+                    let visible = self.history.as_ref().is_some_and(|w| w.window.is_visible() == Some(true));
+                    if visible {
+                        self.close_history();
+                    } else {
+                        self.open_history(el);
+                    }
+                }
+                ShellCmd::ShowHistory(sel) => {
+                    self.win_ui.history_opened(sel);
+                    self.open_history(el);
+                }
+                ShellCmd::CloseHistory => self.close_history(),
+                ShellCmd::OpenSounds => self.open_sounds(el),
+                ShellCmd::CloseSounds => self.close_sounds(),
+                ShellCmd::TrayIcon(p) => self.set_tray_phase(p),
+                ShellCmd::Quit => self.quit(el),
+            }
+        }
+        if let Some(p) = &mut self.panel {
+            if self.ctl.panel_open {
+                p.request_repaint();
+            }
+        }
+    }
+
+    fn quit(&mut self, el: &ActiveEventLoop) {
+        self.ctl.shutdown();
+        self.tray = None;
+        el.exit();
+    }
+}
+
+impl ApplicationHandler<UserEvent> for Shell {
+    fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
+        if cause == StartCause::Init && !self.started {
+            self.started = true;
+            self.make_tray();
+            self.ctl.launch();
+            self.ensure_panel(el);
+        }
+    }
+
+    fn resumed(&mut self, _el: &ActiveEventLoop) {}
+
+    fn user_event(&mut self, el: &ActiveEventLoop, e: UserEvent) {
+        match e {
+            UserEvent::Tray(t) => self.tray_event(el, t),
+            UserEvent::Menu(m) => self.menu_event(el, m),
+            other => self.ctl.handle(other),
+        }
+        self.run_shell(el);
+    }
+
+    fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let is = |w: &Option<GuiWindow>| w.as_ref().is_some_and(|w| w.window.id() == id);
+        if is(&self.panel) {
+            match &event {
+                WindowEvent::RedrawRequested => {
+                    self.paint_panel();
+                    self.run_shell(el);
+                    return;
+                }
+                WindowEvent::Focused(false) => {
+                    // клацнули деінде — закрити (але не одразу після відкриття: фокус ще встановлюється)
+                    if mono_now() - self.panel_shown_at > 0.3 {
+                        self.close_panel();
+                    }
+                    return;
+                }
+                WindowEvent::CloseRequested => {
+                    self.close_panel();
+                    return;
+                }
+                WindowEvent::KeyboardInput { event: k, .. }
+                    if k.state == ElementState::Pressed && k.logical_key == Key::Named(NamedKey::Escape) =>
+                {
+                    // Esc: зі сторінки — назад, з головної — закрити
+                    if self.ctl.panel.page != Page::Main {
+                        self.ctl.panel.page = self.ctl.panel.page.parent();
+                        if let Some(p) = &mut self.panel {
+                            p.request_repaint();
+                        }
+                    } else {
+                        self.close_panel();
+                    }
+                    return;
+                }
+                _ => {}
+            }
+            if let Some(p) = &mut self.panel {
+                if p.on_event(&event) {
+                    p.request_repaint();
+                }
+            }
+            return;
+        }
+        if is(&self.history) {
+            match &event {
+                WindowEvent::RedrawRequested => {
+                    if let Some(w) = self.history.as_mut() {
+                        self.win_ui.paint_history(w, &mut self.ctl);
+                    }
+                    self.after_window_actions(el);
+                    return;
+                }
+                WindowEvent::CloseRequested => {
+                    self.close_history();
+                    return;
+                }
+                WindowEvent::KeyboardInput { event: k, .. }
+                    if k.state == ElementState::Pressed && k.logical_key == Key::Named(NamedKey::Escape) =>
+                {
+                    self.close_history();
+                    return;
+                }
+                _ => {}
+            }
+            if let Some(w) = &mut self.history {
+                if w.on_event(&event) {
+                    w.request_repaint();
+                }
+            }
+            return;
+        }
+        if is(&self.sounds) {
+            match &event {
+                WindowEvent::RedrawRequested => {
+                    if let Some(w) = self.sounds.as_mut() {
+                        self.win_ui.paint_sounds(w, &mut self.ctl);
+                    }
+                    self.after_window_actions(el);
+                    return;
+                }
+                WindowEvent::CloseRequested => {
+                    self.close_sounds();
+                    return;
+                }
+                WindowEvent::KeyboardInput { event: k, .. }
+                    if k.state == ElementState::Pressed && k.logical_key == Key::Named(NamedKey::Escape) =>
+                {
+                    self.close_sounds();
+                    return;
+                }
+                _ => {}
+            }
+            if let Some(w) = &mut self.sounds {
+                if w.on_event(&event) {
+                    w.request_repaint();
+                }
+            }
+        }
+    }
+
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        self.ctl.run_timers();
+        let bar_running = self.ctl.bar_frame();
+        self.run_shell(el);
+        let now = Instant::now();
+        let mut next: Option<Instant> = self.ctl.next_timer();
+        let mut consider = |t: Option<Instant>| {
+            if let Some(t) = t {
+                next = Some(next.map_or(t, |n| n.min(t)));
+            }
+        };
+        if bar_running {
+            consider(Some(now + Duration::from_millis(16)));
+        }
+        for w in [&self.panel, &self.history, &self.sounds].into_iter().flatten() {
+            if w.window.is_visible() != Some(false) {
+                if w.due(now) {
+                    w.window.request_redraw();
+                }
+                consider(w.repaint_at.filter(|t| *t > now));
+            }
+        }
+        match next {
+            Some(t) => el.set_control_flow(ControlFlow::WaitUntil(t.max(now + Duration::from_millis(1)))),
+            None => el.set_control_flow(ControlFlow::Wait),
+        }
+    }
+}
+
+impl Shell {
+    /// Дії з вікон «Історія»/«Звуки» → програма (і «‹ Назад» — у панель).
+    fn after_window_actions(&mut self, el: &ActiveEventLoop) {
+        for a in self.win_ui.take_requests() {
+            match a {
+                windows_ui::Request::BackFromHistory => {
+                    self.close_history();
+                    self.open_panel(el, None);
+                }
+                windows_ui::Request::BackFromSounds => {
+                    self.close_sounds();
+                    self.open_panel(el, Some(Page::Settings));
+                }
+            }
+        }
+        self.run_shell(el);
+    }
+}
+
+fn main() {
+    voice_core::paths::ensure_dirs();
+    // Другий екземпляр не потрібен: два слухачі клавіш вставили б текст двічі.
+    if !platform::single_instance() {
+        vlog!("уже працює інший Voice — цей виходить");
+        return;
+    }
+    let el = match EventLoop::<UserEvent>::with_user_event().build() {
+        Ok(el) => el,
+        Err(e) => {
+            vlog!("цикл подій не запустився: {e}");
+            return;
+        }
+    };
+    let notifier = Notifier::new(el.create_proxy());
+    let ctl = Controller::new(notifier.clone());
+    let mut shell = Shell {
+        ctl,
+        notifier,
+        panel: None,
+        panel_h: 470.0,
+        panel_shown_at: -10.0,
+        history: None,
+        sounds: None,
+        win_ui: windows_ui::WindowsUi::default(),
+        tray: None,
+        tray_phase: None,
+        tray_rect: None,
+        menu: None,
+        started: false,
+    };
+    let _ = el.run_app(&mut shell);
+}
