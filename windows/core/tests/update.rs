@@ -25,8 +25,14 @@ fn release_json(version: &str, url: &str, size: usize, digest: Option<&str>) -> 
     )
 }
 
+/// file:///tmp/x чи file:///C:/Users/x — з прямими косими (зворотні з шляхів Windows зламали б JSON).
 fn file_url(p: &Path) -> String {
-    format!("file://{}", p.display())
+    let s = p.to_string_lossy().replace('\\', "/");
+    if s.starts_with('/') {
+        format!("file://{s}")
+    } else {
+        format!("file:///{s}")
+    }
 }
 
 #[test]
