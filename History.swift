@@ -30,6 +30,8 @@ struct Entry: Identifiable, Equatable {
     var totalMs: Int?
     var keyTail: String?
     var transcriptId: String?
+    var engine: String?            // чим розпізнано: Engine.rawValue
+    var costUsd: Double?           // скільки це коштувало в AssemblyAI (усі спроби); nil — диктовка до підрахунку
     var updated = Date()
 
     init(id: String, ts: Date, status: EntryStatus) {
@@ -42,6 +44,8 @@ struct Entry: Identifiable, Equatable {
     var words: Int { text.map(wordCount) ?? 0 }
     var hasAudio: Bool { audioFile.map { FileManager.default.fileExists(atPath: $0) } ?? false }
     var busy: Bool { status == .recording || status == .transcribing }
+    /// Старі диктовки (до підрахунку) йшли файлом: платна лише та, що розпізналась.
+    var cost: Double { costUsd ?? (hasText ? Engine.file.cost(audioS) : 0) }
 
     func json() -> String {
         jobj([
@@ -51,6 +55,7 @@ struct Entry: Identifiable, Equatable {
             ("retryable", jbool(retryable)), ("attempts", jint(attempts)),
             ("app_name", jstr(appName)), ("app_bundle", jstr(appBundle)),
             ("total_ms", jint(totalMs)), ("key_tail", jstr(keyTail)), ("transcript_id", jstr(transcriptId)),
+            ("engine", jstr(engine)), ("cost_usd", jnum(costUsd, 6)),
             ("updated", jstr(iso(updated))),
         ])
     }
@@ -81,6 +86,8 @@ struct Entry: Identifiable, Equatable {
         totalMs = (o["total_ms"] as? NSNumber)?.intValue
         keyTail = o["key_tail"] as? String
         transcriptId = o["transcript_id"] as? String
+        engine = o["engine"] as? String
+        costUsd = (o["cost_usd"] as? NSNumber)?.doubleValue
         if let u = o["updated"] as? String, let d = isoFormatter.date(from: u) { updated = d } else { updated = ts }
     }
 }

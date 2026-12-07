@@ -181,7 +181,7 @@ func renderPreviews(to dir: String) throws -> [String] {
         let ui = HistoryUI()
         ui.select(select)
         ui.toast = toast
-        let v = HistoryView(store: shown, ui: ui, waves: waves, actions: HistoryActions(), triggerTitle: "правий Shift", snapshot: true)
+        let v = HistoryView(store: shown, ui: ui, waves: waves, actions: HistoryActions(), triggerTitle: TriggerKey.anyOption.title, snapshot: true)
             .frame(width: 940, height: 640)
         let p = (dir as NSString).appendingPathComponent(name)
         try writePNG(v, p)
@@ -191,7 +191,7 @@ func renderPreviews(to dir: String) throws -> [String] {
     try history("history_failed.png", select: "demo-failed")
 
     // Вікно «Звуки»: обрано «Теплі», у «Кришталевих» світиться пад «Старт» (без справжнього звуку)
-    let lab = SoundLab(selected: .warm, volume: 0.8)
+    let lab = SoundLab(selected: .ticks, volume: 0.15)
     lab.audition = { _, _ in 1 }
     lab.play(.glass, .start)
     let sv = SoundsView(lab: lab, snapshot: true).frame(width: 860, height: 760)
@@ -202,7 +202,7 @@ func renderPreviews(to dir: String) throws -> [String] {
     let empty = HistoryStore()
     empty.preview([])
     let ev = HistoryView(store: empty, ui: HistoryUI(), waves: Waveforms(), actions: HistoryActions(),
-                         triggerTitle: "правий Shift", snapshot: true)
+                         triggerTitle: TriggerKey.anyOption.title, snapshot: true)
         .frame(width: 940, height: 560)
     let ep = (dir as NSString).appendingPathComponent("history_empty.png")
     try writePNG(ev, ep)
@@ -211,13 +211,12 @@ func renderPreviews(to dir: String) throws -> [String] {
     // Панель під значком у смужці меню: справжні диктовки; окремо — налаштування, запис, збій, порожньо.
     let takes = HistoryStore()
     takes.preview(Array(real.entries.prefix(40)))
-    let spectra = TakeSpectra()
-    for e in MenuView.takes(takes.entries, limit: 1) + MenuView.takes(shown.entries, limit: 1) { spectra.preload(e) }
     func menu(_ name: String, _ store: HistoryStore, _ setup: (MenuModel) -> Void = { _ in }) throws {
         let m = MenuModel()
         m.soundTitle = SoundSet.ticks.title
+        m.keyTail = "9f3c1a"
         setup(m)
-        let v = MenuView(model: m, store: store, ui: HistoryUI(), spectra: spectra, actions: MenuActions(), snapshot: true)
+        let v = MenuView(model: m, store: store, ui: HistoryUI(), actions: MenuActions(), snapshot: true)
             .fixedSize(horizontal: false, vertical: true)
             .padding(24)
             .background(LinearGradient(colors: [Color(white: 0.3), Color(white: 0.12)], startPoint: .top, endPoint: .bottom))
@@ -226,10 +225,39 @@ func renderPreviews(to dir: String) throws -> [String] {
         out.append(p)
     }
     try menu("menu.png", takes)
-    try menu("menu_settings.png", takes) { $0.page = .settings }
+    try menu("menu_settings.png", takes) { $0.page = .settings; $0.vocabularySize = 24; $0.login = .enabled }
+    try menu("menu_stats.png", takes) { $0.page = .stats; $0.credit = Settings.load().credit }
     try menu("menu_recording.png", takes) { $0.phase = .recording }
     try menu("menu_failed.png", shown)
     try menu("menu_empty.png", empty) { $0.axTrusted = false }
+    try menu("menu_nokey.png", empty) { $0.keyTail = nil }
+    try menu("menu_settings_nokey.png", empty) { $0.page = .settings; $0.keyTail = nil }
+    return out
+}
+
+/// Значок програми: LogoMark на сітці значків macOS (тіло 824 з 1024, легка тінь) → PNG усіх розмірів для iconutil.
+/// AppIcon.icns у репозиторії зроблено так: Voice --iconset AppIcon.iconset && iconutil -c icns AppIcon.iconset
+@MainActor
+func renderIconset(to dir: String) throws -> [String] {
+    try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    let icon = LogoMark()
+        .frame(width: 824, height: 824)
+        .shadow(color: .black.opacity(0.3), radius: 16, x: 0, y: 10)
+        .frame(width: 1024, height: 1024)
+    var out: [String] = []
+    for pt in [16, 32, 128, 256, 512] {
+        for s in [1, 2] {
+            let r = ImageRenderer(content: icon)
+            r.scale = CGFloat(pt * s) / 1024
+            guard let img = r.cgImage,
+                  let png = NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:]) else {
+                throw NSError(domain: "Voice", code: 1, userInfo: [NSLocalizedDescriptionKey: "не намалював значок \(pt)@\(s)x"])
+            }
+            let p = (dir as NSString).appendingPathComponent("icon_\(pt)x\(pt)\(s == 2 ? "@2x" : "").png")
+            try png.write(to: URL(fileURLWithPath: p))
+            out.append(p)
+        }
+    }
     return out
 }
 
@@ -259,7 +287,7 @@ final class DemoRunner {
     private lazy var menuPanel: MenuPanelController = {
         let m = MenuModel()
         m.soundTitle = SoundSet.ticks.title
-        return MenuPanelController(model: m, store: store, ui: ui, spectra: TakeSpectra(), actions: MenuActions())
+        return MenuPanelController(model: m, store: store, ui: ui, actions: MenuActions())
     }()
     private var feeder: Timer?
 
@@ -267,7 +295,7 @@ final class DemoRunner {
         self.dir = dir
         store.readOnly = true
         store.load()
-        window = HistoryWindowController(store: store, ui: ui, actions: HistoryActions(), triggerTitle: { "правий Shift" })
+        window = HistoryWindowController(store: store, ui: ui, actions: HistoryActions(), triggerTitle: { TriggerKey.anyOption.title })
         ui.select(store.entries.first(where: { $0.hasText })?.id)
     }
 

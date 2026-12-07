@@ -44,6 +44,7 @@ struct HistoryActions {
     var play: (Entry) -> Void = { _ in }
     var seek: (Entry, Double) -> Void = { _, _ in }
     var reveal: (Entry) -> Void = { _ in }
+    var back: () -> Void = {}
     var progress: () -> Double = { 0 }
     var position: () -> Double = { 0 }
 }
@@ -263,10 +264,7 @@ private struct Sidebar: View {
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                LogoMark().frame(width: 22, height: 22)
-                Text("Voice").font(.system(size: 13, weight: .semibold)).foregroundColor(Palette.ash.color)
-            }
+            BackButton { actions.back() }                       // закрити вікно і повернутися в панель Voice
             Text("Історія")
                 .font(.system(size: 30, weight: .semibold, design: .serif))
                 .foregroundColor(Palette.paper.color)
@@ -726,7 +724,8 @@ private struct Deck: View {
                 .shadow(color: .black.opacity(0.35), radius: 18, x: 0, y: 10)
         )
         .background(
-            Ellipse().fill(Palette.amber.color.opacity(playing ? 0.22 : 0.12)).blur(radius: 40).padding(-10)
+            Ellipse().fill(Palette.amber.color.opacity(playing ? 0.12 : 0)).blur(radius: 40).padding(-10)
+                .allowsHitTesting(false)
         )
     }
 }
@@ -1062,21 +1061,13 @@ struct KeyCap: View {
     }
 }
 
-/// Тло: теплий дим, світло від пульта і ледь помітне зерно — щоб поверхня не була пластиковою.
+/// Тло: нейтральний графіт і ледь помітне зерно — щоб поверхня не була пластиковою.
 struct StudioBackdrop: View {
     let solid: Bool
 
     var body: some View {
-        Palette.smoke.color.opacity(solid ? 1 : 0.9)
-            .overlay(alignment: .topTrailing) {
-                Circle().fill(Palette.amber.color.opacity(0.13)).frame(width: 520, height: 520).blur(radius: 120)
-                    .offset(x: 60, y: -200)
-            }
-            .overlay(alignment: .bottomLeading) {
-                Circle().fill(Palette.ember.color.opacity(0.08)).frame(width: 420, height: 420).blur(radius: 120)
-                    .offset(x: -160, y: 180)
-            }
-            .overlay(Image(nsImage: Grain.image).resizable(resizingMode: .tile).opacity(0.05))
+        Palette.smoke.color.opacity(solid ? 1 : 0.94)
+            .overlay(Image(nsImage: Grain.image).resizable(resizingMode: .tile).opacity(0.03))
             .clipped()
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -1201,9 +1192,8 @@ final class HistoryWindowController: NSObject, NSWindowDelegate {
         if activate {
             NSApp.activate(ignoringOtherApps: true)
             window?.makeKeyAndOrderFront(nil)
-        } else {
-            window?.orderFrontRegardless()
         }
+        window?.orderFrontRegardless()          // навіть якщо macOS не дала активуватись — вікно попереду, а не під іншими
     }
 
     func close() { window?.close() }

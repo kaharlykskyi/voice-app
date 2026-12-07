@@ -34,6 +34,7 @@ final class Recorder {
     private var analyzer = SpectrumAnalyzer()     // лише в потоці звуку
     private let lock = NSLock()
     private var samples: [Int16] = []
+    private var chunkSink: ((Data) -> Void)?      // під lock; викликається в потоці звуку
     private let io = DispatchQueue(label: "voice.rec.io")
     private var file: FileHandle?      // лише в черзі io
     private var written = 0            // лише в черзі io
@@ -70,6 +71,11 @@ final class Recorder {
         self.engine = engine
     }
 
+    /// Куди ще віддавати звук під час запису (потік на сервер). Ставиться до `start`, знімається в `stop`.
+    func setChunkSink(_ sink: ((Data) -> Void)?) {
+        lock.lock(); chunkSink = sink; lock.unlock()
+    }
+
     /// Зупиняє запис, закриває файл з правильним заголовком і віддає семпли.
     func stop() -> [Int16] {
         if let e = engine {
@@ -88,6 +94,7 @@ final class Recorder {
         lock.lock()
         let s = samples
         samples = []
+        chunkSink = nil
         lock.unlock()
         return s
     }
@@ -112,7 +119,9 @@ final class Recorder {
         let bytes = Data(buffer: p)
         lock.lock()
         samples.append(contentsOf: p)
+        let sink = chunkSink
         lock.unlock()
+        sink?(bytes)
         io.async { [weak self] in
             guard let self, let h = self.file else { return }
             if (try? h.write(contentsOf: bytes)) != nil { self.written += bytes.count }

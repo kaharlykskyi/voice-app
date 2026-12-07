@@ -1,0 +1,49 @@
+# Випуск: поставити мітку версії — і GitHub сам збере програми й викладе їх у Releases.
+#   git tag v1.0.0 && git push origin v1.0.0
+# Mac — Voice-macOS.dmg. Windows додамо сюди ж окремою задачею (Voice-Windows-Setup.exe).
+# Сталий підпис Mac (щоб дозволи не злітали після оновлень) — із секретів VOICE_CERT_P12 і VOICE_CERT_PASSWORD;
+# без них збірка однаково пройде, лише з підписом ad-hoc.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: swiftc --version
+      - name: Build Voice-macOS.dmg
+        env:
+          VOICE_CERT_P12: ${{ secrets.VOICE_CERT_P12 }}
+          VOICE_CERT_PASSWORD: ${{ secrets.VOICE_CERT_PASSWORD }}
+        run: ./release.sh "$GITHUB_REF_NAME"
+      - name: Smoke test
+        run: build/Voice.app/Contents/MacOS/Voice --sounds "$RUNNER_TEMP/voice-sounds" > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/Voice-macOS.dmg
+
+  publish:
+    needs: [mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Voice ${GITHUB_REF_NAME#v}" \
+            --notes-file .github/release-notes.md

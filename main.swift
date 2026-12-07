@@ -1,10 +1,12 @@
-// Voice — диктовка: двічі правий Shift → говориш → ще раз Shift → текст під курсором (і в історії).
+// Voice — диктовка: двічі Option → говориш → ще раз Option → текст під курсором (і в історії).
 //
 //   Voice                      — програма у смужці меню (одразу просить дозволи)
 //   Voice --no-prompts         — те саме без запитів дозволів (лише для перевірки збірки)
 //   Voice --transcribe <wav>   — розпізнати файл тим самим кодом, надрукувати один рядок JSON
+//   Voice --dictate <wav>      — Dictation, як під час диктовки: файл іде в реальному часі, як із мікрофона
 //   Voice --png <тека>         — смужка в усіх станах і вікно історії → PNG (без екрана)
 //   Voice --demo <тека>        — показати смужку й вікно наживо і зняти кадри (для перевірки)
+//   Voice --iconset <тека>     — значок програми в усіх розмірах (для iconutil → AppIcon.icns)
 import AppKit
 
 let argv = CommandLine.arguments
@@ -50,11 +52,74 @@ if argv.contains("--transcribe") {
     runTranscribe(path)
 }
 
+/// Dictation, як під час диктовки: WAV (16 кГц моно) подається шматками по 20 мс у реальному часі, як із мікрофона;
+/// довший за 2 хвилини — цілим файлом після кінця, як у програмі.
+func runDictate(_ path: String, key override: String?) -> Never {
+    guard let wav = FileManager.default.contents(atPath: path), wav.count > 44 else {
+        print(jobj([("error", jstr("не можу прочитати \(path)"))]))
+        exit(1)
+    }
+    let keys = loadKeys()
+    let key = override ?? (keys.isEmpty ? nil : keys[startIndex(keys, lastGood: lastGoodKeyTail())])
+    guard let key else {
+        print(jobj([("error", jstr("немає ключів"))]))
+        exit(1)
+    }
+    let audioS = wavSeconds(wav) ?? 0
+    let vocab = Vocabulary.load()
+    let live = LiveDictation(key: key)
+    live.start()
+    Thread.detachNewThread {
+        let pcm = wav.subdata(in: 44..<wav.count)
+        let step = wavRate * 2 / 50
+        var i = 0
+        while i < pcm.count {
+            live.feed(pcm.subdata(in: i..<min(pcm.count, i + step)))
+            i += step
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        let t0 = monoNow()
+        let report = { (text: String?, why: String?, how: String) in
+            print(jobj([("audio_s", jnum(audioS, 2)), ("how", jstr(how)), ("after_stop_ms", jint(ms(since: t0))),
+                        ("error", jstr(why)), ("text", jstr(text.map { vocab.apply(tidyText($0)) }))]))
+            exit(text == nil ? 1 : 0)
+        }
+        live.finish(timeout: 6) { text, why in
+            if text != nil { return report(text, nil, "під час запису") }
+            dictate(wav, key: key, timeout: dictationDeadline(audioS)) { text, why2 in
+                report(text, text == nil ? why2 : why, "цілим файлом")
+            }
+        }
+    }
+    dispatchMain()
+}
+
+if argv.contains("--dictate") {
+    guard let path = argument(after: "--dictate") else {
+        print(jobj([("error", jstr("треба: Voice --dictate <file.wav> [--key <ключ>]"))]))
+        exit(1)
+    }
+    runDictate(path, key: argument(after: "--key"))
+}
+
 if argv.contains("--png") {
     guard let dir = argument(after: "--png") else { print("треба: Voice --png <тека>"); exit(1) }
     MainActor.assumeIsolated {
         do {
             for p in try renderPreviews(to: dir) { print(p) }
+        } catch {
+            print("помилка: \(error)")
+            exit(1)
+        }
+    }
+    exit(0)
+}
+
+if argv.contains("--iconset") {
+    guard let dir = argument(after: "--iconset") else { print("треба: Voice --iconset <тека.iconset>"); exit(1) }
+    MainActor.assumeIsolated {
+        do {
+            for p in try renderIconset(to: dir) { print(p) }
         } catch {
             print("помилка: \(error)")
             exit(1)

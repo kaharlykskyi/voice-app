@@ -1,5 +1,5 @@
 // Клавіші Voice:
-//   двічі «чисто» натиснути тригер (типово правий Shift) — почати запис;
+//   двічі «чисто» натиснути тригер (типово Option, будь-який) — почати запис;
 //   під час запису натиснути його один раз — зупинити;
 //   Esc під час запису — скасувати (Esc ковтаємо, щоб він не перервав, наприклад, Claude Code);
 //   ⌃⌥V — вставити останнє, ⌃⌥C — скопіювати останнє, ⌃⌥H — історія.
@@ -29,7 +29,7 @@ struct TriggerKey: Equatable {
     static let anyOption = TriggerKey(id: "opt", title: "Option", menuTitle: "Будь-який Option",
                                       codes: [58, 61], family: .maskAlternate, familyBits: 0x60)
     static let all = [rightShift, rightOption, anyOption]
-    static func byId(_ id: String) -> TriggerKey { all.first { $0.id == id } ?? .rightShift }
+    static func byId(_ id: String) -> TriggerKey { all.first { $0.id == id } ?? .anyOption }
 }
 
 /// Біт конкретної клавіші-модифікатора у прапорцях події.

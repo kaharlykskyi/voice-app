@@ -130,6 +130,20 @@ func loadKeys() -> [String] {
 
 func keyTail(_ key: String) -> String { String(key.suffix(6)) }
 
+/// Новий ключ — першим у keys.txt (решта лишаються запасними, без повторів). Файл лише для власника.
+func saveKeyFirst(_ key: String) {
+    let rest = loadKeys().filter { $0 != key }
+    try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
+    let text = ([key] + rest).joined(separator: "\n") + "\n"
+    FileManager.default.createFile(atPath: keysPath, contents: Data(text.utf8), attributes: [.posixPermissions: 0o600])
+    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: keysPath)
+}
+
+/// Схоже на ключ AssemblyAI: 32 шістнадцяткові символи (щоб підставити з буфера, якщо він там).
+func looksLikeKey(_ s: String) -> Bool {
+    s.range(of: #"^[0-9a-fA-F]{32}$"#, options: .regularExpression) != nil
+}
+
 /// Ключ останньої вдалої диктовки — з history.jsonl, щоб пам'ятати його і після перезапуску.
 func lastGoodKeyTail() -> String? {
     guard let s = try? String(contentsOfFile: historyPath, encoding: .utf8) else { return nil }
@@ -208,11 +222,14 @@ func levelFromRMS(_ rms: Float) -> Float {
     return Float(min(1, max(0, (db + 52) / 40)))
 }
 
+/// Типові налаштування — ті, з якими Voice відшліфовано: двічі Option, смужка «Хвиля», звуки «Тики» на 15 %.
+/// Нова установка стартує саме з них; settings.json з'являється, щойно щось змінили в панелі.
 struct Settings {
-    var trigger = "rshift"     // див. TriggerKey
-    var style = "spectrum"     // див. BarStyle
-    var soundSet = "warm"      // див. SoundSet
-    var soundVolume = 0.8      // 0…1
+    var trigger = "opt"        // див. TriggerKey
+    var style = "wave"         // див. BarStyle
+    var soundSet = "ticks"     // див. SoundSet
+    var soundVolume = 0.15     // 0…1
+    var credit: CreditCheck?   // залишок із кабінету AssemblyAI на мить звірки
 
     static func load() -> Settings {
         var s = Settings()
@@ -222,12 +239,16 @@ struct Settings {
         if let v = o["style"] as? String { s.style = v }
         if let v = o["sound_set"] as? String { s.soundSet = v } else if o["sounds"] as? Bool == false { s.soundSet = "off" }
         if let v = (o["sound_volume"] as? NSNumber)?.doubleValue { s.soundVolume = min(1, max(0, v)) }
+        if let v = (o["credit_usd"] as? NSNumber)?.doubleValue, let at = (o["credit_at"] as? String).flatMap(isoFormatter.date) {
+            s.credit = CreditCheck(usd: v, at: at)
+        }
         return s
     }
 
     func save() {
         let text = jobj([("trigger", jstr(trigger)), ("style", jstr(style)), ("sound_set", jstr(soundSet)),
-                         ("sound_volume", jnum(soundVolume, 2))], pretty: true)
+                         ("sound_volume", jnum(soundVolume, 2)), ("credit_usd", jnum(credit?.usd, 2)),
+                         ("credit_at", jstr(credit.map { iso($0.at) }))], pretty: true)
         try? Data(text.utf8).write(to: URL(fileURLWithPath: settingsPath), options: .atomic)
     }
 }

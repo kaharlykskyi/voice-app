@@ -60,6 +60,7 @@ final class SoundLab: ObservableObject {
 struct SoundsView: View {
     @ObservedObject var lab: SoundLab
     var snapshot = false
+    var back: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -86,10 +87,7 @@ struct SoundsView: View {
     private var header: some View {
         HStack(alignment: .bottom, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    LogoMark().frame(width: 22, height: 22)
-                    Text("Voice").font(.system(size: 13, weight: .semibold)).foregroundColor(Palette.ash.color)
-                }
+                BackButton(action: back)                        // закрити вікно і повернутися в налаштування панелі
                 Text("Звуки")
                     .font(.system(size: 30, weight: .semibold, design: .serif))
                     .foregroundColor(Palette.paper.color)
@@ -307,6 +305,7 @@ final class SoundsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var monitor: Any?
     private let lab: SoundLab
+    var onBack: (() -> Void)?
 
     init(lab: SoundLab) {
         self.lab = lab
@@ -320,9 +319,8 @@ final class SoundsWindowController: NSObject, NSWindowDelegate {
         if activate {
             NSApp.activate(ignoringOtherApps: true)
             window?.makeKeyAndOrderFront(nil)
-        } else {
-            window?.orderFrontRegardless()
         }
+        window?.orderFrontRegardless()
     }
 
     func close() { window?.close() }
@@ -343,7 +341,7 @@ final class SoundsWindowController: NSObject, NSWindowDelegate {
         fx.material = .hudWindow
         fx.blendingMode = .behindWindow
         fx.state = .active
-        let h = NSHostingView(rootView: SoundsView(lab: lab))
+        let h = NSHostingView(rootView: SoundsView(lab: lab, back: { [weak self] in self?.onBack?() }))
         h.sizingOptions = [.minSize]
         h.translatesAutoresizingMaskIntoConstraints = false
         fx.addSubview(h)

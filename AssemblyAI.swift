@@ -18,7 +18,7 @@ enum Failure {
     /// Коротко — для плашки.
     var reason: String {
         switch self {
-        case .noKeys: return "Немає ключів"
+        case .noKeys: return "Не налаштовано ключ"
         case .keysRejected: return "Ключі не працюють"
         case .network: return "Немає зв'язку"
         case .server: return "Помилка сервера"
@@ -60,6 +60,7 @@ struct Outcome {
     var keyTail: String?
     var transcriptId: String?
     var words: [Word] = []
+    var engine = Engine.file
 }
 
 private enum StepError: Error {
@@ -115,7 +116,9 @@ private func pipeline(_ wav: Data, key: String, out: inout Outcome) async throws
     cr.httpMethod = "POST"
     cr.setValue(key, forHTTPHeaderField: "authorization")
     cr.setValue("application/json", forHTTPHeaderField: "content-type")
-    let job: [String: Any] = ["audio_url": audioURL, "speech_models": ["universal-2"], "language_code": "uk"]
+    var job: [String: Any] = ["audio_url": audioURL, "speech_models": ["universal-2"], "language_detection": true, "language_detection_options": ["expected_languages": ["ru", "uk"], "fallback_language": "auto"]]
+    let terms = Vocabulary.load().terms
+    if !terms.isEmpty { job["keyterms_prompt"] = terms }
     let jobData = try JSONSerialization.data(withJSONObject: job)
     let c = try await send(cr, body: jobData, key: key)
     out.createMs = ms(since: t)
@@ -186,5 +189,16 @@ private var warmRequest: URLRequest {
 }
 
 func warmConnection() { api.dataTask(with: warmRequest) { _, _, _ in }.resume() }
+
+/// Чи приймає AssemblyAI ключ: true — так, false — ні (401/403), nil — не з'ясували (немає зв'язку, збій сервера).
+func checkKey(_ key: String) async -> Bool? {
+    var r = URLRequest(url: URL(string: apiBase + "/transcript?limit=1")!, cachePolicy: .reloadIgnoringLocalCacheData,
+                       timeoutInterval: 10)
+    r.setValue(key, forHTTPHeaderField: "authorization")
+    guard let (_, resp) = try? await api.data(for: r), let code = (resp as? HTTPURLResponse)?.statusCode else { return nil }
+    if (200...299).contains(code) { return true }
+    if [401, 403].contains(code) { return false }
+    return nil
+}
 
 func warmConnectionAndWait() async { _ = try? await api.data(for: warmRequest) }

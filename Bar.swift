@@ -22,12 +22,12 @@ enum Palette {
     static let amber = RGB(1.000, 0.604, 0.235)     // #FF9A3C — головний акцент
     static let ember = RGB(0.910, 0.341, 0.165)     // #E8572A — жар, глибокий кінець
     static let filament = RGB(1.000, 0.851, 0.659)  // #FFD9A8 — нитка розжарення, найсвітліше
-    static let paper = RGB(0.953, 0.914, 0.875)     // #F3E9DF — текст
-    static let ash = RGB(0.612, 0.545, 0.494)       // #9C8B7E — другорядний текст
-    static let dim = RGB(0.431, 0.384, 0.353)       // #6E625A — неактивне
-    static let smoke = RGB(0.082, 0.063, 0.051)     // #15100D — тло
-    static let smoke2 = RGB(0.110, 0.086, 0.071)    // #1C1612 — панель списку
-    static let deck = RGB(0.149, 0.114, 0.090)      // #261D17 — пульт програвача
+    static let paper = RGB(0.929, 0.929, 0.941)     // #EDEDF0 — текст
+    static let ash = RGB(0.604, 0.604, 0.635)       // #9A9AA2 — другорядний текст
+    static let dim = RGB(0.416, 0.416, 0.447)       // #6A6A72 — неактивне
+    static let smoke = RGB(0.078, 0.078, 0.086)     // #141416 — тло, нейтральний графіт
+    static let smoke2 = RGB(0.106, 0.106, 0.118)    // #1B1B1E — панель списку
+    static let deck = RGB(0.141, 0.141, 0.157)      // #242428 — пульт програвача
     static let signal = RGB(1.000, 0.365, 0.322)    // #FF5D52 — помилка
 }
 

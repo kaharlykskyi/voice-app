@@ -4,6 +4,7 @@
 #   ./install.sh --build  — лише зібрати в ./build (для перевірки)
 #   ./install.sh --remove — зупинити і прибрати програму (дані в Application Support/Voice лишаються)
 #   VOICE_ADHOC=1 ./install.sh — підпис ad-hoc, без окремої в'язки (дозволи злітатимуть після кожного перезбирання)
+#   VOICE_UNIVERSAL=1 ./install.sh --build — одна програма і для Apple Silicon, і для Intel (так збирає release.sh)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -90,9 +91,19 @@ fi
 rm -rf "$PROBE"
 
 rm -rf build
-mkdir -p "$BUILT/Contents/MacOS"
-swiftc -O -module-name Voice "${EXTRA[@]}" -target "$TARGET" -o "$BUILT/Contents/MacOS/Voice" *.swift
+mkdir -p "$BUILT/Contents/MacOS" "$BUILT/Contents/Resources"
+if [[ -n "${VOICE_UNIVERSAL:-}" ]]; then
+  # кожна архітектура окремо, далі lipo зшиває їх в один файл
+  for arch in arm64 x86_64; do
+    swiftc -O -module-name Voice "${EXTRA[@]}" -target "$arch-apple-macos13.0" -o "build/Voice-$arch" *.swift
+  done
+  lipo -create build/Voice-arm64 build/Voice-x86_64 -output "$BUILT/Contents/MacOS/Voice"
+  rm -f build/Voice-arm64 build/Voice-x86_64
+else
+  swiftc -O -module-name Voice "${EXTRA[@]}" -target "$TARGET" -o "$BUILT/Contents/MacOS/Voice" *.swift
+fi
 cp Info.plist "$BUILT/Contents/Info.plist"
+cp AppIcon.icns "$BUILT/Contents/Resources/AppIcon.icns"
 
 # --- Підпис -----------------------------------------------------------------------------
 # macOS прив'язує дозволи (Мікрофон, Універсальний доступ) до підпису. З ad-hoc кожне перезбирання
@@ -198,7 +209,7 @@ if [[ ! -s "$KEYS" ]]; then
       ( umask 077; print -r -- "$KEY" > "$KEYS" )
       echo "ключ збережено в $KEYS (…${KEY[-6,-1]})"
     else
-      echo "без ключа Voice писатиме «Немає ключів»; ключ можна дописати пізніше в $KEYS"
+      echo "без ключа панель Voice покаже «Не налаштовано ключ AssemblyAI» і дасть його вставити (або допиши в $KEYS)"
     fi
   else
     echo "УВАГА: немає $KEYS — допиши туди ключ AssemblyAI (по одному в рядку)." >&2
@@ -212,4 +223,4 @@ rm -rf "$APP"
 ditto "$BUILT" "$APP"
 open "$APP"
 echo "встановлено і запущено: $APP"
-echo "Дозволь Мікрофон і Універсальний доступ, коли macOS спитає. Далі: двічі правий Shift — почати диктовку."
+echo "Дозволь Мікрофон і Універсальний доступ, коли macOS спитає. Далі: двічі Option — почати диктовку."

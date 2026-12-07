@@ -2,6 +2,7 @@ name: build
 
 on:
   push:
+    branches: ['**']        # мітки v* збирає release.yml
   workflow_dispatch:
 
 jobs:
