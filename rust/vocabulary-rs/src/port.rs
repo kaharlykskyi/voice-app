@@ -85,9 +85,9 @@ impl Vocabulary {
                 .into_iter()
                 .map(|p| p.trim_matches(is_cs_whitespace))
                 .collect();
+            // a line of «=» only has no parts: skip it (the original used to crash here)
             let Some(&term) = parts.last() else {
-                // INFALLIBLE: Swift's `parts.last!` traps on a line of «=» only; this panic is that trap
-                panic!("Fatal error: Unexpectedly found nil while unwrapping an Optional value");
+                continue;
             };
             if term.is_empty() {
                 continue;
@@ -234,6 +234,13 @@ mod tests {
         assert_eq!(v.fixes.len(), 3);
         assert_eq!(swift_split("==b", |g| g == "=", 1), ["b"]);
         assert_eq!(swift_split("=a=b", |g| g == "=", 1), ["a", "b"]);
+    }
+
+    #[test]
+    fn lone_equals_lines_are_skipped() {
+        let v = Vocabulary::parse("=\n = \n==\nShell");
+        assert_eq!(v.terms, ["Shell"]);
+        assert!(v.fixes.is_empty());
     }
 
     #[test]

@@ -40,8 +40,8 @@ struct Vocabulary {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
             let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            let term = parts.last!
-            guard !term.isEmpty else { continue }
+            // рядок з одного «=» (чи «==») — частин немає: пропустити, а не впасти
+            guard let term = parts.last, !term.isEmpty else { continue }
             if !v.terms.contains(term) { v.terms.append(term) }
             guard parts.count == 2 else { continue }
             for heard in parts[0].split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where !heard.isEmpty {

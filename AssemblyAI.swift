@@ -120,8 +120,8 @@ private func pipeline(_ wav: Data, key: String, language: String, out: inout Out
     cr.setValue("application/json", forHTTPHeaderField: "content-type")
     var job: [String: Any] = ["audio_url": audioURL, "speech_models": ["universal-2"],
                               "language_code": language == "ru" ? "ru" : "uk"]
-    let terms = Vocabulary.load().terms
-    if !terms.isEmpty { job["keyterms_prompt"] = terms }
+    // Підказку словника (keyterms_prompt) universal-2 приймає лише для англійської — на українській і російській
+    // це помилка 400. Словник однаково діє: заміни робляться після розпізнавання.
     let jobData = try JSONSerialization.data(withJSONObject: job)
     let c = try await send(cr, body: jobData, key: key)
     out.createMs = ms(since: t)

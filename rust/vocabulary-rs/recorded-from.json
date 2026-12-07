@@ -1,14 +1,14 @@
 {
   "unit": "Vocabulary.swift",
   "files": 1,
-  "fingerprint": "cb78cc090ac7f718",
+  "fingerprint": "44ea8cfd1de69917",
   "loosened": {
     "float_tolerance": null,
     "ignore_key_order": false,
     "messages": false
   },
   "cases": 521,
-  "cases_hash": "823a31159815b0c7",
+  "cases_hash": "20e8a546a90ea29f",
   "generated": 521,
   "dropped": 0,
   "inapplicable": 0

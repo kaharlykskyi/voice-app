@@ -180,9 +180,9 @@ fn pipeline(wav: &[u8], key: &str, terms: &[String], language: &str, out: &mut O
         "speech_models": ["universal-2"],
         "language_code": if language == "ru" { "ru" } else { "uk" },
     });
-    if !terms.is_empty() {
-        job["keyterms_prompt"] = json!(terms);
-    }
+    // Підказку словника (keyterms_prompt) universal-2 приймає лише для англійської — на українській і російській
+    // це помилка 400. Словник однаково діє: заміни робляться після розпізнавання.
+    let _ = terms;
     let body = job.to_string();
     let c = send(
         agent()
