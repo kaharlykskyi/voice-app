@@ -521,3 +521,18 @@ pub fn style_popup(w: &winit::window::Window) {
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border as *const _ as *const c_void, 4);
     }
 }
+
+// MARK: - Видалити Voice
+
+/// Прибрати все: автозапуск, теку даних (%APPDATA%\Voice) і саму програму — її видалювач (Inno Setup)
+/// запускається тихо й прибирає Voice.exe, ярлик у меню «Пуск» і запис у «Програмах».
+pub fn uninstall() {
+    let _ = set_launch_at_login(false);
+    let _ = std::fs::remove_dir_all(voice_core::paths::data_dir());
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
+        let un = dir.join("unins000.exe");
+        if un.exists() {
+            let _ = std::process::Command::new(un).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).spawn();
+        }
+    }
+}

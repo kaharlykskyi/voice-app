@@ -55,6 +55,20 @@ pub fn spoken_time(s: f64) -> String {
     crate::ported::usage::spoken_time(s).unwrap_or_default()
 }
 
+/// 860 000 → «840 КБ», 124 000 000 → «118 МБ», 1 300 000 000 → «1,2 ГБ» (у двійкових одиницях, як Провідник).
+pub fn file_size(bytes: u64) -> String {
+    let b = bytes as f64;
+    let (kb, mb, gb) = (1024.0, 1024.0 * 1024.0, 1024.0 * 1024.0 * 1024.0);
+    if b < mb {
+        format!("{}\u{a0}КБ", (b / kb).ceil() as u64)
+    } else if b < gb {
+        let v = b / mb;
+        if v < 10.0 { format!("{}\u{a0}МБ", ua1(v)) } else { format!("{}\u{a0}МБ", v.round() as u64) }
+    } else {
+        format!("{}\u{a0}ГБ", ua1(b / gb))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

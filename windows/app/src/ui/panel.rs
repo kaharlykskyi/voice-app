@@ -71,14 +71,28 @@ pub struct PanelModel {
     /// підказка під полем ключа: (текст, це помилка?)
     pub key_note: Option<(String, bool)>,
     pub credit_input: String,
+    /// скільки займає звук диктовок: байтів, файлів
+    pub audio_bytes: u64,
+    pub audio_files: usize,
+    /// що зараз треба підтвердити (видалення)
+    pub confirm: Option<Confirm>,
+    /// найбільша висота панелі (робоча область екрана); вміст вищий — прокручується. 0 — без обмеження
+    pub max_height: f32,
     /// для перевірки вигляду: час замість живого таймера
     pub snapshot: bool,
 }
 
 impl PanelModel {
     fn trigger(&self) -> TriggerKey {
-        self.trigger.unwrap_or(TriggerKey::ANY_ALT)
+        self.trigger.unwrap_or(TriggerKey::RIGHT_ALT)
     }
+}
+
+/// Незворотні дії, які спершу треба підтвердити.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Confirm {
+    DeleteAudio,
+    Uninstall,
 }
 
 /// Що натиснули в панелі — виконує програма після кадру.
@@ -104,6 +118,10 @@ pub enum Action {
     Stop,
     Cancel,
     Quit,
+    /// видалити звук диктовок (текст лишається в історії)
+    DeleteAudio,
+    /// видалити Voice повністю, разом з усіма даними
+    Uninstall,
 }
 
 /// Що показує панель: розпізнані й нерозпізнані диктовки (без тиші, скасованих і тих, що ще йдуть).
@@ -126,13 +144,22 @@ pub fn panel_ui(ui: &mut Ui, m: &mut PanelModel, store: &HistoryStore, retrying:
     ui.set_width(WIDTH);
     ui.vertical(|ui| {
         header(ui, m);
-        match m.page {
-            Page::Main => main_page(ui, m, store, retrying, out),
-            Page::Settings => settings_page(ui, m, out),
-            Page::Stats => stats_page(ui, m, store, out),
-            Page::Key => key_page(ui, m, out),
-            Page::Credit => credit_page(ui, m, out),
-        }
+        // шапка 50 і низ 42 лишаються на місці; сторінка, вища за екран, прокручується
+        let body = if m.max_height > 0.0 { (m.max_height - 92.0).max(200.0) } else { f32::INFINITY };
+        egui::ScrollArea::vertical()
+            .id_salt(("page", m.page as u8))
+            .max_height(body)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.set_width(WIDTH);
+                match m.page {
+                    Page::Main => main_page(ui, m, store, retrying, out),
+                    Page::Settings => settings_page(ui, m, out),
+                    Page::Stats => stats_page(ui, m, store, out),
+                    Page::Key => key_page(ui, m, out),
+                    Page::Credit => credit_page(ui, m, out),
+                }
+            });
         footer(ui, m, out);
     });
 }
@@ -568,6 +595,53 @@ fn settings_page(ui: &mut Ui, m: &mut PanelModel, out: &mut Vec<Action>) {
                 out.push(Action::SetLaunchAtLogin(id == "on"));
             }
         });
+        let size = voice_core::text::file_size(m.audio_bytes);
+        let n = m.audio_files as i64;
+        block(
+            ui,
+            "Записи",
+            Some("Звук диктовок зберігається, щоб їх можна було прослухати чи розпізнати ще раз. Старший за 14 днів видаляється сам; текст лишається в історії."),
+            |ui| {
+                if m.confirm == Some(Confirm::DeleteAudio) {
+                    let t = format!(
+                        "Видалити звук {n} {} ({size})? Текст лишиться в історії, а прослухати чи розпізнати їх ще раз уже не вийде.",
+                        ua_plural(n, "диктовки", "диктовок", "диктовок")
+                    );
+                    confirm_row(ui, &t, "Видалити записи", Action::DeleteAudio, m, out);
+                } else if m.audio_files == 0 {
+                    field_button(ui, phf::WAVEFORM, "Звук диктовок · порожньо", "", false);
+                } else if field_button(ui, phf::WAVEFORM, &format!("Звук диктовок · {size}"), "Видалити", false).clicked() {
+                    m.confirm = Some(Confirm::DeleteAudio);
+                }
+            },
+        );
+        block(ui, "Видалити Voice", None, |ui| {
+            if m.confirm == Some(Confirm::Uninstall) {
+                let t = "Програму, історію диктовок, записи, ключ AssemblyAI, словник і налаштування буде стерто з цього комп'ютера. Це не скасувати.";
+                confirm_row(ui, t, "Видалити все", Action::Uninstall, m, out);
+            } else if field_button(ui, phf::TRASH, "Видалити Voice з цього комп'ютера", "", true).clicked() {
+                m.confirm = Some(Confirm::Uninstall);
+            }
+        });
+    });
+}
+
+/// Підтвердження незворотної дії: пояснення червоним і дві кнопки.
+fn confirm_row(ui: &mut Ui, text: &str, yes: &str, action: Action, m: &mut PanelModel, out: &mut Vec<Action>) {
+    let w = ui.available_width();
+    let g = wrapped(ui, text, font(12.0), Palette::SIGNAL, w, 5, 0.0);
+    let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
+    ui.painter().galley(r.min, g, Palette::SIGNAL);
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        if danger_button(ui, yes, ph::TRASH, 30.0).clicked() {
+            m.confirm = None;
+            out.push(action);
+        }
+        ui.add_space(8.0);
+        if ghost_button(ui, "Скасувати", ph::X, None, 30.0).clicked() {
+            m.confirm = None;
+        }
     });
 }
 

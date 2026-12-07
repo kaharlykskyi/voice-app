@@ -225,7 +225,7 @@ func renderPreviews(to dir: String) throws -> [String] {
         out.append(p)
     }
     try menu("menu.png", takes)
-    try menu("menu_settings.png", takes) { $0.page = .settings; $0.vocabularySize = 24; $0.login = .enabled }
+    try menu("menu_settings.png", takes) { $0.page = .settings; $0.vocabularySize = 24; $0.login = .enabled; $0.audioBytes = 124_000_000; $0.audioFiles = 312 }
     try menu("menu_stats.png", takes) { $0.page = .stats; $0.credit = Settings.load().credit }
     try menu("menu_recording.png", takes) { $0.phase = .recording }
     try menu("menu_failed.png", shown)

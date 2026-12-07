@@ -34,6 +34,9 @@ final class MenuModel: ObservableObject {
     @Published var language = Settings().language   // мова диктовки: "uk" | "ru"
     @Published var copiedId: String?
     @Published var page = MenuPage.main
+    @Published var audioBytes: Int64 = 0            // скільки займає звук диктовок
+    @Published var audioFiles = 0
+    @Published var maxBody: CGFloat = 700           // найбільша висота сторінки (екран мінус шапка й низ)
     let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 }
 
@@ -44,6 +47,8 @@ struct MenuActions {
     var openHistory: (Entry?) -> Void = { _ in }
     var setTrigger: (TriggerKey) -> Void = { _ in }
     var setLanguage: (String) -> Void = { _ in }
+    var deleteAudio: () -> Void = {}
+    var uninstall: () -> Void = {}
     var setStyle: (BarStyle) -> Void = { _ in }
     var openDashboard: () -> Void = {}
     var checkCredit: () -> Void = {}
@@ -97,11 +102,13 @@ struct MenuView: View {
             header
             switch model.page {
             case .main: mainPage.transition(.opacity)
-            case .settings: settingsPage.transition(.opacity)
+            case .settings: FitScroll(maxHeight: model.maxBody, snapshot: snapshot) { settingsPage }.transition(.opacity)
             case .stats:
-                StatsPage(stats: UsageStats(store.entries, credit: model.credit), openDashboard: actions.openDashboard,
-                          checkCredit: actions.checkCredit)
-                    .transition(.opacity)
+                FitScroll(maxHeight: model.maxBody, snapshot: snapshot) {
+                    StatsPage(stats: UsageStats(store.entries, credit: model.credit), openDashboard: actions.openDashboard,
+                              checkCredit: actions.checkCredit)
+                }
+                .transition(.opacity)
             }
             footer
         }
@@ -312,6 +319,17 @@ struct MenuView: View {
                           reduceMotion: model.reduceMotion) { id in
                     actions.setLaunchAtLogin(id == "on")
                 }
+            }
+            SettingBlock(title: "Записи", note: "Звук диктовок зберігається, щоб їх можна було прослухати чи розпізнати ще раз. "
+                         + "Старший за 14 днів видаляється сам; текст лишається в історії.") {
+                FieldButton(icon: "waveform",
+                            title: model.audioFiles == 0 ? "Звук диктовок · порожньо" : "Звук диктовок · \(fileSize(model.audioBytes))",
+                            detail: model.audioFiles == 0 ? "" : "Видалити") {
+                    if model.audioFiles > 0 { actions.deleteAudio() }
+                }
+            }
+            SettingBlock(title: "Видалити Voice", note: nil) {
+                FieldButton(icon: "trash", title: "Видалити Voice з цього Мака", detail: "", warn: true) { actions.uninstall() }
             }
         }
         .padding(.horizontal, 16)
@@ -716,6 +734,39 @@ private struct MenuBackdrop: View {
     }
 }
 
+/// 860 000 → «840 КБ», 124 000 000 → «118 МБ», 1,3 млрд → «1,2 ГБ» (двійкові одиниці, як у Windows-версії).
+func fileSize(_ bytes: Int64) -> String {
+    let b = Double(bytes), kb = 1024.0, mb = kb * 1024, gb = mb * 1024
+    if b < mb { return "\(Int((b / kb).rounded(.up)))\u{00A0}КБ" }
+    if b < gb { let v = b / mb; return v < 10 ? "\(ua1(v))\u{00A0}МБ" : "\(Int(v.rounded()))\u{00A0}МБ" }
+    return "\(ua1(b / gb))\u{00A0}ГБ"
+}
+
+private struct PageHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Сторінка, вища за екран, прокручується; шапка й низ панелі лишаються на місці.
+private struct FitScroll<Content: View>: View {
+    let maxHeight: CGFloat
+    let snapshot: Bool
+    @ViewBuilder let content: Content
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        if snapshot {
+            content
+        } else {
+            ScrollView(.vertical, showsIndicators: height > maxHeight) {
+                content.background(GeometryReader { g in Color.clear.preference(key: PageHeightKey.self, value: g.size.height) })
+            }
+            .frame(height: max(1, min(height, maxHeight)))
+            .onPreferenceChange(PageHeightKey.self) { height = $0 }
+        }
+    }
+}
+
 private func oneLine(_ s: String?) -> String {
     (s ?? "").replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
 }
@@ -802,6 +853,7 @@ final class MenuPanelController {
         let a = anchor() ?? defaultAnchor()
         let screen = NSScreen.screens.first { $0.frame.intersects(a) } ?? NSScreen.main ?? NSScreen.screens.first
         let vf = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 875)
+        model.maxBody = max(240, vf.height - 12 - 92 - 8)        // шапка 50 і низ 42
         let w = MenuView.width
         let fit = host.fittingSize.height
         let h = min(fit > 120 ? fit : lastHeight, vf.height - 12)

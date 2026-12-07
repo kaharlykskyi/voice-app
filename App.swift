@@ -114,8 +114,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             log("ключа AssemblyAI немає — показую панель")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 guard let self, self.phase == .idle, !self.menuPanel.isOpen else { return }
-                self.menuModel.login = SMAppService.mainApp.status
-                self.menuModel.vocabularySize = Vocabulary.load().terms.count
+                self.prepareMenuModel()
                 self.menuPanel.open()
             }
         }
@@ -834,9 +833,101 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.menu = nil
             return
         }
+        prepareMenuModel()
+        menuPanel.toggle()
+    }
+
+    /// Свіже для панелі: автозапуск, словник, скільки займає звук.
+    private func prepareMenuModel() {
         menuModel.login = SMAppService.mainApp.status
         menuModel.vocabularySize = Vocabulary.load().terms.count
-        menuPanel.toggle()
+        let u = audioUsage()
+        menuModel.audioBytes = u.bytes
+        menuModel.audioFiles = u.files
+    }
+
+    /// Скільки місця займає звук диктовок.
+    private func audioUsage() -> (bytes: Int64, files: Int) {
+        let fm = FileManager.default
+        let names = (try? fm.contentsOfDirectory(atPath: audioDir)) ?? []
+        var bytes: Int64 = 0, files = 0
+        for n in names {
+            if let s = (try? fm.attributesOfItem(atPath: audioDir + "/" + n))?[.size] as? NSNumber {
+                bytes += s.int64Value
+                files += 1
+            }
+        }
+        return (bytes, files)
+    }
+
+    /// Видалити звук усіх диктовок, крім тієї, що саме записується чи розпізнається. Текст лишається в історії.
+    private func deleteAudio() {
+        menuPanel.close(animated: false)
+        NSApp.activate(ignoringOtherApps: true)
+        let u = audioUsage()
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = "Видалити звук \(u.files) \(uaPlural(u.files, "диктовки", "диктовок", "диктовок")) (\(fileSize(u.bytes)))?"
+        a.informativeText = "Текст лишиться в історії, а прослухати чи розпізнати їх ще раз уже не вийде."
+        a.addButton(withTitle: "Видалити записи")
+        a.addButton(withTitle: "Скасувати")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let busy = Set(store.entries.filter { $0.busy }.compactMap { $0.audioFile })
+        let fm = FileManager.default
+        var bytes: Int64 = 0, files = 0
+        for n in (try? fm.contentsOfDirectory(atPath: audioDir)) ?? [] {
+            let p = audioDir + "/" + n
+            guard !busy.contains(p) else { continue }
+            let size = ((try? fm.attributesOfItem(atPath: p))?[.size] as? NSNumber)?.int64Value ?? 0
+            if (try? fm.removeItem(atPath: p)) != nil { bytes += size; files += 1 }
+        }
+        for e in store.entries where e.audioFile != nil && !e.hasAudio { store.update(e.id) { $0.audioFile = nil } }
+        log("видалено звук \(files) диктовок (\(fileSize(bytes)))")
+        bar.show(.message(icon: "checkmark", tint: .accent, title: "Записи видалено", detail: "звільнено \(fileSize(bytes))"), hideAfter: 2.5)
+        refresh()
+    }
+
+    /// Видалити Voice повністю: автозапуск, дозволи macOS, усі дані (історія, ключ, словник, записи, налаштування,
+    /// журнал) і саму програму. Теку signing (сертифікати для збирання з коду) не чіпаємо — це не дані програми.
+    private func uninstall() {
+        menuPanel.close(animated: false)
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.alertStyle = .critical
+        a.messageText = "Видалити Voice повністю?"
+        a.informativeText = "Програму, історію диктовок, записи, ключ AssemblyAI, словник і налаштування буде стерто з цього Мака. Це не скасувати."
+        a.addButton(withTitle: "Видалити все")
+        a.addButton(withTitle: "Скасувати")
+        a.buttons.first?.hasDestructiveAction = true
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        log("видаляю Voice повністю")
+        shutdown()
+        try? SMAppService.mainApp.unregister()
+        let fm = FileManager.default
+        for n in (try? fm.contentsOfDirectory(atPath: dataDir)) ?? [] where n != "signing" {
+            try? fm.removeItem(atPath: dataDir + "/" + n)
+        }
+        if ((try? fm.contentsOfDirectory(atPath: dataDir)) ?? []).isEmpty { try? fm.removeItem(atPath: dataDir) }
+        try? fm.removeItem(atPath: logPath)
+        if let id = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: id)
+            try? fm.removeItem(atPath: home + "/Library/Preferences/\(id).plist")
+            // дозволи (мікрофон, універсальний доступ), видані саме Voice
+            let t = Process()
+            t.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            t.arguments = ["reset", "All", id]
+            try? t.run()
+            t.waitUntilExit()
+        }
+        // сама програма — після виходу (поки працює, її файли зайняті)
+        let app = Bundle.main.bundlePath
+        if app.hasSuffix("/Voice.app") {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", "sleep 1; /bin/rm -rf \"$0\"", app]
+            try? p.run()
+        }
+        NSApp.terminate(nil)
     }
 
     private func menuActions() -> MenuActions {
@@ -879,6 +970,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ensureVocabularyFile()
             NSWorkspace.shared.open(URL(fileURLWithPath: vocabularyPath))
         }
+        a.deleteAudio = { [weak self] in self?.deleteAudio() }
+        a.uninstall = { [weak self] in self?.uninstall() }
         a.openSounds = { [weak self] in
             self?.menuPanel.close(animated: false)
             self?.soundsWindow.show()
@@ -920,6 +1013,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
+        menu.addItem(action("Налаштування…", #selector(openSettings)))
         menu.addItem(action("Історія диктовок…", #selector(openHistory), key: "h"))
         let last = store.lastWithText != nil
         menu.addItem(action("Вставити останнє", #selector(pasteLastMenu), key: "v", enabled: last))
@@ -996,6 +1090,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openHistory() { history.show() }
+
+    /// Правий клік → «Налаштування…»: панель одразу на сторінці налаштувань.
+    @objc private func openSettings() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.prepareMenuModel()
+            self.menuModel.page = .settings
+            if !self.menuPanel.isOpen { self.menuPanel.open() }
+        }
+    }
     @objc private func pasteLastMenu() { pasteLast() }
     @objc private func copyLastMenu() { copyLast() }
 
@@ -1029,8 +1133,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         close(self)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             guard let self else { return }
-            self.menuModel.login = SMAppService.mainApp.status
-            self.menuModel.vocabularySize = Vocabulary.load().terms.count
+            self.prepareMenuModel()
             self.menuModel.page = page
             self.menuPanel.open()
         }

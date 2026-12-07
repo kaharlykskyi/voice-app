@@ -39,7 +39,7 @@ fn render(dir: &str, name: &str, store: &HistoryStore, setup: impl Fn(&mut Panel
     let mut m = PanelModel {
         mic_ok: true,
         hotkey_ok: true,
-        trigger: Some(TriggerKey::ANY_ALT),
+        trigger: Some(TriggerKey::RIGHT_ALT),
         style: Some(BarStyle::Wave),
         sound_title: "Тихі клацання".into(),
         key_tail: Some("9f3c1a".into()),
@@ -49,7 +49,7 @@ fn render(dir: &str, name: &str, store: &HistoryStore, setup: impl Fn(&mut Panel
     setup(&mut m);
     let retrying = HashSet::new();
     let mut harness = Harness::builder()
-        .with_size(egui::vec2(voice::ui::panel::WIDTH + 16.0, 900.0))
+        .with_size(egui::vec2(voice::ui::panel::WIDTH + 16.0, 1100.0))
         .with_pixels_per_point(2.0)
         .wgpu()
         .build_ui(move |ui| {
@@ -79,6 +79,18 @@ fn main() {
         m.page = Page::Settings;
         m.vocabulary_size = 24;
         m.login = true;
+        m.audio_bytes = 124_000_000;
+        m.audio_files = 312;
+    });
+    render(&dir, "menu_settings_small", &store, |m| {
+        m.page = Page::Settings;
+        m.max_height = 720.0;
+    });
+    render(&dir, "menu_settings_confirm", &store, |m| {
+        m.page = Page::Settings;
+        m.audio_bytes = 124_000_000;
+        m.audio_files = 312;
+        m.confirm = Some(voice::ui::panel::Confirm::DeleteAudio);
     });
     render(&dir, "menu_stats", &store, |m| m.page = Page::Stats);
     render(&dir, "menu_recording", &store, |m| m.phase = Phase::Recording);

@@ -58,3 +58,11 @@ pub fn write_atomic(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> 
     std::fs::write(&tmp, data)?;
     std::fs::rename(&tmp, path)
 }
+
+/// Скільки місця займає звук диктовок: (байтів, файлів).
+pub fn audio_usage() -> (u64, usize) {
+    let Ok(rd) = std::fs::read_dir(audio_dir()) else { return (0, 0) };
+    rd.filter_map(|e| e.ok())
+        .filter_map(|e| e.metadata().ok().filter(|m| m.is_file()))
+        .fold((0, 0), |(b, n), m| (b + m.len(), n + 1))
+}

@@ -8,7 +8,8 @@ pub enum Phase {
     Transcribing,
 }
 
-/// Клавіша, яку треба натиснути двічі. На Mac — Shift/Option; тут — Shift/Alt.
+/// Клавіша, яку треба натиснути двічі. На Mac — Shift/Option; тут — лівий Ctrl, лівий Shift або правий Alt
+/// (лівого Alt немає: після нього вставка в деяких програмах не доходила).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TriggerKey {
     pub id: &'static str,
@@ -21,15 +22,17 @@ pub struct TriggerKey {
 }
 
 impl TriggerKey {
-    pub const RIGHT_SHIFT: TriggerKey =
-        TriggerKey { id: "rshift", title: "правий Shift", short_title: "Правий Shift", glyph: "Shift" };
+    pub const LEFT_CTRL: TriggerKey =
+        TriggerKey { id: "lctrl", title: "лівий Ctrl", short_title: "Лівий Ctrl", glyph: "Ctrl" };
+    pub const LEFT_SHIFT: TriggerKey =
+        TriggerKey { id: "lshift", title: "лівий Shift", short_title: "Лівий Shift", glyph: "Shift" };
     pub const RIGHT_ALT: TriggerKey =
         TriggerKey { id: "ropt", title: "правий Alt", short_title: "Правий Alt", glyph: "Alt" };
-    pub const ANY_ALT: TriggerKey = TriggerKey { id: "opt", title: "Alt", short_title: "Будь-який Alt", glyph: "Alt" };
-    pub const ALL: [TriggerKey; 3] = [Self::RIGHT_SHIFT, Self::RIGHT_ALT, Self::ANY_ALT];
+    pub const ALL: [TriggerKey; 3] = [Self::LEFT_CTRL, Self::LEFT_SHIFT, Self::RIGHT_ALT];
 
+    /// Невідоме (зокрема старі «opt» і «rshift») — правий Alt, типовий.
     pub fn by_id(id: &str) -> TriggerKey {
-        Self::ALL.into_iter().find(|k| k.id == id).unwrap_or(Self::ANY_ALT)
+        Self::ALL.into_iter().find(|k| k.id == id).unwrap_or(Self::RIGHT_ALT)
     }
 }
 

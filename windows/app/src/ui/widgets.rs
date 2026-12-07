@@ -119,6 +119,24 @@ pub fn primary_button(ui: &mut Ui, title: &str, key: Option<&str>, icon: &str, h
     r
 }
 
+/// Кнопка для незворотних дій: червона капсула (видалити записи, видалити Voice).
+pub fn danger_button(ui: &mut Ui, title: &str, icon: &str, height: f32) -> Response {
+    let fi = font_icon_bold(12.0);
+    let ft = font_semi(12.5);
+    let (pad, gap) = (13.0, 7.0);
+    let wi = text_width(ui, icon, &fi);
+    let wt = text_width(ui, title, &ft);
+    let (rect, r) = ui.allocate_exact_size(vec2(pad * 2.0 + wi + gap + wt, height), Sense::click());
+    let h = hover_t(ui, &r);
+    let radius = height / 2.0;
+    glow(ui, rect.translate(vec2(0.0, 3.0)), radius, op(Palette::SIGNAL, 0.2 + 0.2 * h), 8.0 + 4.0 * h, Vec2::ZERO);
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::from(radius), lerp_color(Palette::SIGNAL, Palette::FILAMENT, 0.12 * h));
+    p.text(pos2(rect.left() + pad, rect.center().y), Align2::LEFT_CENTER, icon, fi, Palette::SMOKE);
+    p.text(pos2(rect.left() + pad + wi + gap, rect.center().y), Align2::LEFT_CENTER, title, ft, Palette::SMOKE);
+    r
+}
+
 /// Другорядна кнопка: напівпрозора капсула з обведенням.
 pub fn ghost_button(ui: &mut Ui, title: &str, icon: &str, key: Option<&str>, height: f32) -> Response {
     let small = height < 32.0;

@@ -984,6 +984,8 @@ impl Controller {
                 self.shell.push(ShellCmd::ClosePanel);
             }
             Action::Quit => self.shell.push(ShellCmd::Quit),
+            Action::DeleteAudio => self.delete_audio(),
+            Action::Uninstall => self.uninstall(),
         }
         self.refresh();
     }
@@ -1073,6 +1075,59 @@ impl Controller {
             }
         }
         self.bar.tick()
+    }
+
+    // MARK: - Записи і видалення програми
+
+    /// Скільки місця займає звук (для налаштувань) — рахується, коли відкривають панель.
+    pub fn update_audio_usage(&mut self) {
+        let (b, n) = voice_core::paths::audio_usage();
+        self.panel.audio_bytes = b;
+        self.panel.audio_files = n;
+    }
+
+    /// Видалити звук усіх диктовок, крім тієї, що саме записується чи розпізнається. Текст лишається.
+    fn delete_audio(&mut self) {
+        let busy: HashSet<String> = self.store.entries.iter().filter(|e| e.busy()).filter_map(|e| e.audio_file.clone()).collect();
+        let (mut bytes, mut files) = (0u64, 0usize);
+        if let Ok(rd) = std::fs::read_dir(voice_core::paths::audio_dir()) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if busy.contains(&p.display().to_string()) {
+                    continue;
+                }
+                let len = e.metadata().map(|m| m.len()).unwrap_or(0);
+                if std::fs::remove_file(&p).is_ok() {
+                    bytes += len;
+                    files += 1;
+                }
+            }
+        }
+        let gone: Vec<String> = self
+            .store
+            .entries
+            .iter()
+            .filter(|e| e.audio_file.as_deref().is_some_and(|f| !std::path::Path::new(f).exists()))
+            .map(|e| e.id.clone())
+            .collect();
+        for id in gone {
+            self.store.update(&id, |e| e.audio_file = None);
+        }
+        vlog!("видалено звук {files} диктовок ({})", voice_core::text::file_size(bytes));
+        self.update_audio_usage();
+        self.bar.show(
+            BarState::message("checkmark", BarTint::Accent, "Записи видалено", Some(&format!("звільнено {}", voice_core::text::file_size(bytes)))),
+            Some(2.5),
+        );
+    }
+
+    /// Видалити Voice повністю: автозапуск, усі дані (історія, ключ, словник, записи, налаштування, журнал)
+    /// і саму програму (її встановлювач-видалювач), потім вийти.
+    fn uninstall(&mut self) {
+        vlog!("видаляю Voice повністю");
+        self.shutdown();
+        platform::uninstall();
+        self.shell.push(ShellCmd::Quit);
     }
 
     // MARK: - Вихід

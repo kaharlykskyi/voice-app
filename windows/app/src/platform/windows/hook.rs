@@ -1,5 +1,6 @@
 //! Клавіші Voice на Windows (як KeyWatcher.swift на Mac):
-//!   двічі «чисто» натиснути тригер (типово Alt, будь-який) — почати запис;
+//!   двічі «чисто» натиснути тригер (типово правий Alt; ще — лівий Ctrl чи лівий Shift) — почати запис;
+//!   лівого Alt серед них немає: після нього вставка в деяких програмах не доходила;
 //!   під час запису натиснути його один раз — зупинити;
 //!   Esc під час запису — скасувати (Esc ковтаємо, щоб він не перервав, наприклад, Claude Code);
 //!   Ctrl+Alt+V — вставити останнє, Ctrl+Alt+C — скопіювати останнє, Ctrl+Alt+H — історія.
@@ -57,7 +58,7 @@ const SC_H: u32 = 0x23;
 /// Ctrl, який Windows підкидає разом з AltGr (правим Alt на деяких розкладках).
 const SC_ALTGR_CTRL: u32 = 0x21D;
 
-static TRIGGER: AtomicU8 = AtomicU8::new(2); // 0 — правий Shift, 1 — правий Alt, 2 — будь-який Alt
+static TRIGGER: AtomicU8 = AtomicU8::new(2); // 0 — лівий Ctrl, 1 — лівий Shift, 2 — правий Alt
 static RECORDING: AtomicBool = AtomicBool::new(false);
 static RECORDING_SINCE: AtomicU64 = AtomicU64::new(0);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
@@ -84,9 +85,9 @@ static TAP: Mutex<Option<Tap>> = Mutex::new(None);
 pub fn set_trigger(id: &str) {
     TRIGGER.store(
         match id {
-            "rshift" => 0,
-            "ropt" => 1,
-            _ => 2,
+            "lctrl" => 0,
+            "lshift" => 1,
+            _ => 2, // "ropt" і все старе («opt», «rshift») — правий Alt
         },
         Ordering::Relaxed,
     );
@@ -168,14 +169,14 @@ fn is_modifier(vk: u32) -> bool {
 /// Які фізичні клавіші — тригер.
 fn trigger_codes() -> &'static [u32] {
     match TRIGGER.load(Ordering::Relaxed) {
-        0 => &[VK_SHIFT_R],
-        1 => &[VK_ALT_R],
-        _ => &[VK_ALT_L, VK_ALT_R],
+        0 => &[VK_CTRL_L],
+        1 => &[VK_SHIFT_L],
+        _ => &[VK_ALT_R],
     }
 }
 
 fn trigger_is_alt() -> bool {
-    TRIGGER.load(Ordering::Relaxed) != 0
+    TRIGGER.load(Ordering::Relaxed) == 2
 }
 
 /// Підкинути «маску» між натисканням і відпусканням Alt, щоб меню програми не відкрилось.

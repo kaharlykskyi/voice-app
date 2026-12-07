@@ -20,6 +20,7 @@ use winit::keyboard::{Key, NamedKey};
 use winit::window::{WindowId, WindowLevel};
 
 struct MenuIds {
+    settings: tray_icon::menu::MenuId,
     history: tray_icon::menu::MenuId,
     paste: tray_icon::menu::MenuId,
     copy: tray_icon::menu::MenuId,
@@ -52,12 +53,13 @@ impl Shell {
 
     fn make_tray(&mut self) {
         let menu = Menu::new();
+        let settings = MenuItem::new("Налаштування…", true, None);
         let history = MenuItem::new("Історія диктовок…\tCtrl+Alt+H", true, None);
         let paste = MenuItem::new("Вставити останнє\tCtrl+Alt+V", true, None);
         let copy = MenuItem::new("Скопіювати останнє\tCtrl+Alt+C", true, None);
         let quit = MenuItem::new("Вийти з Voice", true, None);
-        let _ = menu.append_items(&[&history, &paste, &copy, &PredefinedMenuItem::separator(), &quit]);
-        self.menu = Some(MenuIds { history: history.id().clone(), paste: paste.id().clone(), copy: copy.id().clone(), quit: quit.id().clone() });
+        let _ = menu.append_items(&[&settings, &history, &paste, &copy, &PredefinedMenuItem::separator(), &quit]);
+        self.menu = Some(MenuIds { settings: settings.id().clone(), history: history.id().clone(), paste: paste.id().clone(), copy: copy.id().clone(), quit: quit.id().clone() });
         let n = self.notifier.clone();
         TrayIconEvent::set_event_handler(Some(move |e| n.send(UserEvent::Tray(e))));
         let n = self.notifier.clone();
@@ -65,7 +67,7 @@ impl Shell {
         let icon = voice::trayicon::icon(Phase::Idle);
         match TrayIconBuilder::new()
             .with_icon(icon)
-            .with_tooltip("Voice — двічі Alt, щоб диктувати")
+            .with_tooltip("Voice — диктовка")
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
             .build()
@@ -100,7 +102,16 @@ impl Shell {
     fn menu_event(&mut self, el: &ActiveEventLoop, e: MenuEvent) {
         let Some(m) = &self.menu else { return };
         let id = e.id;
-        if id == m.history {
+        if id == m.settings {
+            if self.ctl.panel_open {
+                self.ctl.panel.page = Page::Settings;
+                if let Some(p) = &mut self.panel {
+                    p.request_repaint();
+                }
+            } else {
+                self.open_panel(el, Some(Page::Settings));
+            }
+        } else if id == m.history {
             self.ctl.handle(UserEvent::Key(platform::KeyAction::History));
         } else if id == m.paste {
             self.ctl.handle(UserEvent::Key(platform::KeyAction::PasteLast));
@@ -150,6 +161,7 @@ impl Shell {
         };
         let area = platform::work_area_at((tx + tw / 2.0) as i32, (ty + th / 2.0) as i32);
         let margin = 12.0 * scale;
+        self.ctl.panel.max_height = (((area.bottom - area.top) as f64 - 2.0 * margin) / scale) as f32;
         let x = (tx + tw / 2.0 - w / 2.0).clamp(area.left as f64 + margin, area.right as f64 - w - margin);
         // панель задач унизу — над нею; згори — під нею
         let y = if ty + th / 2.0 > (area.top + area.bottom) as f64 / 2.0 {
@@ -165,6 +177,8 @@ impl Shell {
         self.ctl.panel.login = platform::launch_at_login();
         self.ctl.panel.vocabulary_size = voice_core::logic::vocabulary_terms(&voice_core::logic::dictionary_text()).len();
         self.ctl.panel.page = page.unwrap_or(Page::Main);
+        self.ctl.panel.confirm = None;
+        self.ctl.update_audio_usage();
         self.ctl.refresh();
         self.place_panel();
         if let Some(p) = &mut self.panel {

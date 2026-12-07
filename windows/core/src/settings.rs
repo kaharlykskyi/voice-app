@@ -1,5 +1,5 @@
 //! settings.json — ті самі поля, що на Mac. Типові значення — ті, з якими Voice відшліфовано:
-//! двічі Alt (на Mac — Option), смужка «Хвиля», звуки «Тихі клацання» на 15 %, мова диктовки — українська.
+//! двічі правий Alt (на Mac — Option), смужка «Хвиля», звуки «Тихі клацання» на 15 %, мова диктовки — українська.
 use crate::time::{iso, parse_iso, Stamp};
 use serde_json::{json, Value};
 
@@ -12,7 +12,7 @@ pub struct CreditCheck {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    /// "opt" — будь-який Alt, "ropt" — правий Alt, "rshift" — правий Shift.
+    /// "ropt" — правий Alt, "lctrl" — лівий Ctrl, "lshift" — лівий Shift.
     pub trigger: String,
     /// "spectrum" | "tape" | "wave"
     pub style: String,
@@ -28,7 +28,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            trigger: "opt".into(),
+            trigger: "ropt".into(),
             style: "wave".into(),
             sound_set: "ticks".into(),
             sound_volume: 0.15,

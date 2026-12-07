@@ -105,5 +105,10 @@ impl Overlay {
 /// Системний звук (0 старт, 1 стоп, 2 помилка, 3 скасування).
 pub fn play_system_sound(_cue: u8) {}
 
+/// Видалити все (на розробницькій машині — лише теку даних Voice-dev).
+pub fn uninstall() {
+    let _ = std::fs::remove_dir_all(voice_core::paths::data_dir());
+}
+
 /// Вигляд вікна панелі (на Windows — заокруглені кути й тонка рамка, як у системних панелей).
 pub fn style_popup(_w: &winit::window::Window) {}

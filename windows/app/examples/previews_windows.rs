@@ -75,7 +75,7 @@ fn history(dir: &str, name: &str, store: &HistoryStore, waves: &Waveforms, size:
     setup(&mut st);
     harness_png(dir, name, size, move |ui| {
         let mut out = Vec::new();
-        history_ui(ui, store, &mut st, waves, PlaybackInfo::default(), TriggerKey::ANY_ALT.title, true, &mut out);
+        history_ui(ui, store, &mut st, waves, PlaybackInfo::default(), TriggerKey::RIGHT_ALT.title, true, &mut out);
     });
 }
 
@@ -146,7 +146,7 @@ fn live_checks(dir: &str, store: &HistoryStore) {
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(full));
                 child.set_clip_rect(full);
                 let info = PlaybackInfo { progress: 0.4, position: 3.0 };
-                history_ui(&mut child, store, &mut s.st, &waves, info, TriggerKey::ANY_ALT.title, false, &mut s.out);
+                history_ui(&mut child, store, &mut s.st, &waves, info, TriggerKey::RIGHT_ALT.title, false, &mut s.out);
             },
             LiveHistory { st: HistoryState::default(), out: Vec::new() },
         );
