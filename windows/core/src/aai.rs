@@ -175,7 +175,7 @@ fn pipeline(wav: &[u8], key: &str, terms: &[String], language: &str, out: &mut O
 
     t = mono_now();
     // мова — та, що обрана в налаштуваннях (без автовизначення: воно плутало українську з російською)
-    let mut job = json!({
+    let job = json!({
         "audio_url": audio_url,
         "speech_models": ["universal-2"],
         "language_code": if language == "ru" { "ru" } else { "uk" },

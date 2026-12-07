@@ -653,7 +653,8 @@ impl Controller {
         if pasted {
             // повернути старий вміст через секунду (раніше не можна: повільна програма читає буфер не одразу)
             self.restore_pending = true;
-            self.after(1.0, Timer::RestoreClipboard(seq));
+            // деякі програми Windows читають буфер не одразу — повертаємо старий вміст трохи пізніше, ніж на Mac
+            self.after(if cfg!(windows) { 1.5 } else { 1.0 }, Timer::RestoreClipboard(seq));
         } else {
             self.saved_clipboard = None;
         }

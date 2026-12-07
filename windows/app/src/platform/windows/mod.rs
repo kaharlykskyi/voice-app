@@ -228,14 +228,17 @@ pub fn modifiers_held() -> bool {
     })
 }
 
-/// Ctrl+V у програму попереду.
+/// Ctrl+V у програму попереду (з віртуальними кодами і скан-кодами — так його розуміють усі програми).
+/// У журнал — куди саме і чи Windows прийняла натискання (без тексту).
 pub fn send_paste() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VK_TO_VSC};
     let key = |vk: u16, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: VIRTUAL_KEY(vk),
-                wScan: 0,
+                // SAFETY: просто переклад коду клавіші.
+                wScan: unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16,
                 dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() },
                 time: 0,
                 dwExtraInfo: 0,
@@ -244,9 +247,19 @@ pub fn send_paste() {
     };
     let inputs = [key(0x11, false), key(0x56, false), key(0x56, true), key(0x11, true)];
     // SAFETY: масив INPUT правильно заповнений.
-    unsafe {
-        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
-    }
+    let n = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    // SAFETY: запити стану без побічних ефектів.
+    let (fg, alt, ctrl) = unsafe { (GetForegroundWindow(), GetAsyncKeyState(0x12) as u16 & 0x8000 != 0, GetAsyncKeyState(0x11) as u16 & 0x8000 != 0) };
+    let mut buf = [0u16; 128];
+    // SAFETY: буфер фіксованого розміру.
+    let cn = unsafe { GetClassNameW(fg, &mut buf) } as usize;
+    let exe = process_path(fg).map(|p| exe_title(&p)).unwrap_or_else(|| "?".into());
+    voice_core::vlog!(
+        "вставка: Ctrl+V → {exe} ({}), Windows прийняла {n}/4, Alt {}, Ctrl {}",
+        String::from_utf16_lossy(&buf[..cn]),
+        if alt { "затиснутий" } else { "відпущений" },
+        if ctrl { "затиснутий" } else { "відпущений" }
+    );
 }
 
 // MARK: - Буфер обміну
@@ -308,14 +321,28 @@ fn put(format: u32, data: &[u8]) {
             std::ptr::copy_nonoverlapping(data.as_ptr(), p as *mut u8, data.len());
         }
         let _ = GlobalUnlock(g);
-        let _ = SetClipboardData(format, Some(HANDLE(g.0)));
+        if let Err(e) = SetClipboardData(format, Some(HANDLE(g.0))) {
+            voice_core::vlog!("буфер: формат {format} не записався: {e}");
+        }
     }
 }
 
 /// Покласти текст у буфер. Повертає номер зміни буфера (щоб знати, чи його потім хтось чіпав).
 /// Позначається як «не для історії буфера» — диктовки не засмічують Win+V.
 pub fn clipboard_set_text(text: &str) -> u32 {
-    if open_clipboard() {
+    let r = clipboard_set_text_inner(text);
+    // перевірка: чи справді в буфері наш текст (у журнал — лише так/ні, без тексту)
+    let ok = clipboard_text().is_some_and(|t| t == text);
+    if !ok {
+        voice_core::vlog!("буфер: текст не ліг у буфер обміну (вікно-власник: {})", if overlay::message_window().is_some() { "є" } else { "немає" });
+    }
+    r
+}
+
+fn clipboard_set_text_inner(text: &str) -> u32 {
+    if !open_clipboard() {
+        voice_core::vlog!("буфер: не вдалося відкрити буфер обміну");
+    } else {
         let w: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
         // SAFETY: буфер відкрито нами; дані копіюються у виділену пам'ять.
         unsafe {

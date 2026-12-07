@@ -6,22 +6,25 @@
 //! Низькорівневий перехоплювач живе в окремому потоці зі своїм циклом повідомлень: хоч би чим був
 //! зайнятий головний потік, клавіатура не гальмує. Там же стежимо, яка програма попереду (куди вставляти).
 //!
-//! Alt на Windows: одиночне натискання підсвічує меню програми. Щоб двічі Alt цього не робив, одразу після
-//! «чистого» натискання Alt підкидаємо непризначену клавішу (0xE8) — так само робить AutoHotkey.
+//! Alt на Windows: одиночне натискання переводить фокус у меню програми (у браузері — на кнопку меню), і тоді
+//! вставка Ctrl+V йде в меню, а не в поле. Тому «чисте» відпускання Alt ми ковтаємо й відтворюємо самі вже
+//! після непризначеної клавіші (0xE8): програма бачить Alt + клавішу, а не самотній Alt (так робить AutoHotkey).
 use crate::platform::KeyAction;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 use voice_core::time::mono_now;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+    VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, GetWindowThreadProcessId, SetWindowsHookExW, TranslateMessage,
+    CallNextHookEx, DispatchMessageW, GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SetWindowsHookExW,
+    TranslateMessage, WM_APP,
     EVENT_SYSTEM_FOREGROUND, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLKHF_UP, MSG, WH_KEYBOARD_LL, WH_MOUSE_LL,
     WINEVENT_OUTOFCONTEXT, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN,
 };
@@ -58,6 +61,10 @@ static TRIGGER: AtomicU8 = AtomicU8::new(2); // 0 — правий Shift, 1 — 
 static RECORDING: AtomicBool = AtomicBool::new(false);
 static RECORDING_SINCE: AtomicU64 = AtomicU64::new(0);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
+/// Потік перехоплювача (туди просимо відтворити відпускання Alt — поза самою процедурою перехоплення).
+static HOOK_THREAD: AtomicU32 = AtomicU32::new(0);
+/// Повідомлення потоку: «маска + відпустити Alt»; wParam — код клавіші, lParam — скан-код.
+const WM_RELEASE_ALT: u32 = WM_APP + 1;
 /// Останнє вікно «справжньої» програми попереду (не Voice, не панель задач) — туди вставляти з панелі.
 static LAST_APP: AtomicIsize = AtomicIsize::new(0);
 static SINK: OnceLock<Box<dyn Fn(KeyAction) + Send + Sync>> = OnceLock::new();
@@ -125,6 +132,7 @@ pub fn install(sink: Box<dyn Fn(KeyAction) + Send + Sync>) -> bool {
                 WINEVENT_OUTOFCONTEXT,
             );
             let ok = kb.is_ok();
+            HOOK_THREAD.store(GetCurrentThreadId(), Ordering::Relaxed);
             INSTALLED.store(ok, Ordering::Relaxed);
             let _ = tx.send(ok);
             if !ok {
@@ -132,6 +140,10 @@ pub fn install(sink: Box<dyn Fn(KeyAction) + Send + Sync>) -> bool {
             }
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                if msg.hwnd.0.is_null() && msg.message == WM_RELEASE_ALT {
+                    release_alt(msg.wParam.0 as u16, msg.lParam.0 as u16);
+                    continue;
+                }
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -177,6 +189,32 @@ fn send_mask() {
     unsafe {
         SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
     }
+}
+
+/// Маска, а за нею — відпускання Alt, яке ми проковтнули (одним пакетом, щоб між ними нічого не вклинилось).
+fn release_alt(vk: u16, scan: u16) {
+    let key = |vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    };
+    let ext = if vk as u32 == VK_ALT_R { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
+    let inputs = [
+        key(VK_MASK, 0, KEYBD_EVENT_FLAGS(0)),
+        key(VK_MASK, 0, KEYEVENTF_KEYUP),
+        key(vk, scan, KEYEVENTF_KEYUP | ext),
+    ];
+    // SAFETY: масив INPUT правильно заповнений, розмір структури — її справжній розмір.
+    let n = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    if n != 3 {
+        voice_core::vlog!("Alt: не вдалося відтворити відпускання ({n}/3)");
+    }
+}
+
+/// Попросити потік перехоплювача відтворити відпускання Alt (сама процедура перехоплення має повернутись швидко).
+fn post_release_alt(vk: u32, scan: u32) -> bool {
+    let t = HOOK_THREAD.load(Ordering::Relaxed);
+    // SAFETY: повідомлення без вказівників — лише числа.
+    t != 0 && unsafe { PostThreadMessageW(t, WM_RELEASE_ALT, WPARAM(vk as usize), LPARAM((scan & 0xFF) as isize)) }.is_ok()
 }
 
 /// true — подію проковтнути.
@@ -233,6 +271,8 @@ fn on_key(vk: u32, scan: u32, up: bool, injected: bool) -> bool {
             t.first_up_at = None;
             return false;
         }
+        // «чистий» тап Alt: відпускання ковтаємо й відтворюємо після маски — меню програми не відкриється
+        let swallow = trigger_is_alt() && post_release_alt(vk, scan);
         if RECORDING.load(Ordering::Relaxed) {
             t.first_up_at = None;
             let since = f64::from_bits(RECORDING_SINCE.load(Ordering::Relaxed));
@@ -245,7 +285,7 @@ fn on_key(vk: u32, scan: u32, up: bool, injected: bool) -> bool {
         } else {
             t.first_up_at = Some(now);
         }
-        return false;
+        return swallow;
     }
     // звичайна клавіша
     if up {
