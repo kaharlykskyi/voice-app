@@ -569,26 +569,62 @@ private final class PassivePanel: NSPanel {
 }
 
 final class BarController {
-    let model = BarModel()
-    private let panel: NSPanel
+    let model: BarModel
+    private var panel: NSPanel
+    private let host: NSHostingView<BarView>
     private var hideWork: DispatchWorkItem?
     private var outWork: DispatchWorkItem?
+    private var spaceObserver: NSObjectProtocol?
 
     init() {
-        panel = PassivePanel(contentRect: NSRect(origin: .zero, size: barPanelSize),
-                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.animationBehavior = .none
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        let host = NSHostingView(rootView: BarView(model: model))
+        let m = BarModel()
+        model = m
+        host = NSHostingView(rootView: BarView(model: m))
         host.frame = NSRect(origin: .zero, size: barPanelSize)
+        panel = BarController.makePanel()
         panel.contentView = host
+        // перейшли на інший робочий стіл під час диктовки: полоска має бути й тут
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.panel.isVisible else { return }
+            self.keepOnActiveSpace()
+        }
+    }
+
+    deinit {
+        if let o = spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(o) }
+    }
+
+    private static func makePanel() -> NSPanel {
+        let p = PassivePanel(contentRect: NSRect(origin: .zero, size: barPanelSize),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        p.level = .statusBar
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.ignoresMouseEvents = true
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.animationBehavior = .none
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        return p
+    }
+
+    /// macOS інколи прив'язує полоску до одного робочого столу, хоч вона позначена «на всіх» (.canJoinAllSpaces):
+    /// диктуєш на першому столі, а полоску видно лише на другому. Ні повторний показ, ні нові collectionBehavior
+    /// цього не знімають (перевірено), допомагає лише нове вікно. Тож якщо полоска не на цьому столі,
+    /// переносимо вміст у нове вікно. Ще не показане вікно (windowNumber ≤ 0) не чіпаємо: воно й так ні на якому.
+    private func keepOnActiveSpace() {
+        guard panel.windowNumber > 0, !panel.isOnActiveSpace else { return }
+        let old = panel
+        let shown = old.isVisible
+        old.orderOut(nil)
+        old.contentView = nil
+        panel = BarController.makePanel()
+        panel.contentView = host
+        panel.setFrame(old.frame, display: false)
+        if shown { panel.orderFrontRegardless() }
+        log("полоска: macOS прив'язала її до іншого робочого столу, створив вікно заново")
     }
 
     var windowNumber: Int { panel.windowNumber }
@@ -610,6 +646,7 @@ final class BarController {
         outWork?.cancel(); outWork = nil
         let now = monoNow()
         let appearing = !panel.isVisible || model.hiding
+        keepOnActiveSpace()
         if appearing && !panel.isVisible { position() }
         model.set(s, at: now, appearing: appearing)
         model.running = true

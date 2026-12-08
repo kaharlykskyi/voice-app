@@ -682,7 +682,7 @@ final class MenuPanel: NSPanel {
 
 final class MenuPanelController {
     let model: MenuModel
-    private let panel: MenuPanel
+    private var panel: MenuPanel
     private var host: NSHostingView<AnyView>!
     private var mouseMonitor: Any?
     private var keyMonitor: Any?
@@ -700,19 +700,7 @@ final class MenuPanelController {
 
     init(model: MenuModel, store: HistoryStore, ui: HistoryUI, actions: MenuActions, update: UpdateModel = UpdateModel()) {
         self.model = model
-        panel = MenuPanel(contentRect: NSRect(x: 0, y: 0, width: MenuView.width, height: 470),
-                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.level = .popUpMenu
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.animationBehavior = .none
-        panel.becomesKeyOnlyIfNeeded = false
-        panel.isMovable = false
-        panel.appearance = NSAppearance(named: .darkAqua)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        panel = MenuPanelController.makePanel()
         let root = VStack(spacing: 0) {
             MenuView(model: model, store: store, ui: ui, update: update, actions: actions)
                 .fixedSize(horizontal: true, vertical: true)
@@ -728,6 +716,36 @@ final class MenuPanelController {
         panel.onResign = { [weak self] in self?.close() }
     }
 
+    private static func makePanel() -> MenuPanel {
+        let p = MenuPanel(contentRect: NSRect(x: 0, y: 0, width: MenuView.width, height: 470),
+                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        p.level = .popUpMenu
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.animationBehavior = .none
+        p.becomesKeyOnlyIfNeeded = false
+        p.isMovable = false
+        p.appearance = NSAppearance(named: .darkAqua)
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        return p
+    }
+
+    /// Як і полоску (BarController.keepOnActiveSpace), macOS буває прив'язує панель до одного робочого столу:
+    /// тоді клік по значку на іншому столі показав би її не там. Лікує лише нове вікно з тим самим вмістом.
+    private func keepOnActiveSpace() {
+        guard panel.windowNumber > 0, !panel.isOnActiveSpace, !panel.isVisible else { return }
+        let old = panel
+        old.onResign = nil
+        old.contentView = nil
+        panel = MenuPanelController.makePanel()
+        panel.contentView = host
+        panel.onResign = { [weak self] in self?.close() }
+        log("меню: macOS прив'язала його до іншого робочого столу, створив вікно заново")
+    }
+
     var windowNumber: Int { panel.windowNumber }
 
     func toggle() {
@@ -741,6 +759,7 @@ final class MenuPanelController {
         closeWork?.cancel()
         closeWork = nil
         gen += 1
+        keepOnActiveSpace()
         let a = anchor() ?? defaultAnchor()
         let screen = NSScreen.screens.first { $0.frame.intersects(a) } ?? NSScreen.main ?? NSScreen.screens.first
         let vf = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 875)
