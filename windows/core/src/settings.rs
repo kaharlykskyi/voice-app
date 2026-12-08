@@ -1,5 +1,5 @@
 //! settings.json — ті самі поля, що на Mac. Типові значення — ті, з якими Voice відшліфовано:
-//! двічі правий Alt (на Mac — Option), смужка «Хвиля», звуки «Тихі клацання» на 15 %, мова диктовки й інтерфейсу —
+//! двічі правий Alt (на Mac — Option), смужка «Хвиля» внизу посередині, звуки «Тихі клацання» на 15 %, мова диктовки й інтерфейсу —
 //! українська, звук диктовок — до 300 МБ. Невідомі значення — типові.
 use crate::time::{iso, parse_iso, Stamp};
 use serde_json::{json, Value};
@@ -17,6 +17,8 @@ pub struct Settings {
     pub trigger: String,
     /// "spectrum" | "tape" | "wave"
     pub style: String,
+    /// де з'являється смужка: одне з [`BAR_POSITIONS`], типово "bottom_center"
+    pub bar_position: String,
     /// warm, glass, wood, kalimba, drops, harp, synth, ticks, system, off
     pub sound_set: String,
     /// 0…1
@@ -34,6 +36,8 @@ pub struct Settings {
 
 /// Мови, які знає Voice (і для диктовки, і для інтерфейсу).
 pub const LANGUAGES: [&str; 3] = ["uk", "en", "ru"];
+/// Де може з'являтися смужка (як BarPlace у voice-bar і на Mac): верхній ряд, потім нижній.
+pub const BAR_POSITIONS: [&str; 6] = ["top_left", "top_center", "top_right", "bottom_left", "bottom_center", "bottom_right"];
 /// Типовий ліміт звуку диктовок, МБ.
 pub const DEFAULT_AUDIO_LIMIT_MB: u32 = 300;
 
@@ -42,6 +46,7 @@ impl Default for Settings {
         Settings {
             trigger: "ropt".into(),
             style: "wave".into(),
+            bar_position: "bottom_center".into(),
             sound_set: "ticks".into(),
             sound_volume: 0.15,
             language: "uk".into(),
@@ -71,6 +76,9 @@ impl Settings {
         if let Some(v) = o["style"].as_str() {
             s.style = v.into();
         }
+        if let Some(v) = o["bar_position"].as_str().filter(|v| BAR_POSITIONS.contains(v)) {
+            s.bar_position = v.into();
+        }
         if let Some(v) = o["sound_set"].as_str() {
             s.sound_set = v.into();
         } else if o["sounds"].as_bool() == Some(false) {
@@ -99,6 +107,7 @@ impl Settings {
         let v = json!({
             "trigger": self.trigger,
             "style": self.style,
+            "bar_position": self.bar_position,
             "sound_set": self.sound_set,
             "sound_volume": (self.sound_volume * 100.0).round() / 100.0,
             "language": self.language,
@@ -128,6 +137,14 @@ mod tests {
         assert_eq!((s.language.as_str(), s.ui_language.as_str(), s.audio_limit_mb), ("uk", "uk", 300));
         let s = Settings::from_json(&json!({"audio_limit_mb": "big"}));
         assert_eq!(s.audio_limit_mb, 300);
+    }
+
+    #[test]
+    fn bar_position() {
+        assert_eq!(Settings::from_json(&json!({})).bar_position, "bottom_center");
+        assert_eq!(Settings::from_json(&json!({"bar_position": "top_left"})).bar_position, "top_left");
+        assert_eq!(Settings::from_json(&json!({"bar_position": "middle"})).bar_position, "bottom_center");
+        assert_eq!(Settings::from_json(&json!({"bar_position": 3})).bar_position, "bottom_center");
     }
 
     #[test]

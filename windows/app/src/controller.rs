@@ -19,7 +19,7 @@ use crate::ui::sounds::{SoundsAction, SoundsState};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use voice_bar::{BarState, BarTint};
+use voice_bar::{BarPlace, BarState, BarTint};
 use voice_core::aai::{self, Failure, Outcome};
 use voice_core::dictation::{dictate, dictation_language, LiveDictation};
 use voice_core::history::{Engine, Entry, EntryStatus, HistoryStore};
@@ -176,6 +176,7 @@ impl Controller {
         let sounds = Sounds::new(&settings.sound_set, settings.sound_volume);
         let mut bar = BarView::new();
         bar.set_style(&settings.style);
+        bar.set_place(&settings.bar_position);
         bar.set_titles();
         Controller {
             notifier,
@@ -298,6 +299,7 @@ impl Controller {
         p.ui_language = self.settings.ui_language.clone();
         p.trigger = TriggerKey::by_id(&self.settings.trigger);
         p.style = BarStyle::by_id(&self.settings.style);
+        p.place = BarPlace::parse(&self.settings.bar_position).unwrap_or_default();
         p.audio_limit_mb = self.settings.audio_limit_mb;
         p.update = self.update.clone();
         self.panel.update = self.update.clone();
@@ -1118,6 +1120,18 @@ impl Controller {
                 }
                 self.preview_bar();
             }
+            SettingsAction::SetPlace(p) => {
+                if p.as_str() != self.settings.bar_position {
+                    self.settings.bar_position = p.as_str().into();
+                    self.settings.save();
+                    if self.phase == Phase::Idle {
+                        self.bar.hide_now(); // показ почнеться наново вже на новому місці
+                    }
+                    self.bar.set_place(p.as_str());
+                    vlog!("місце смужки: {}", p.as_str());
+                }
+                self.preview_bar();
+            }
             SettingsAction::Sound(a) => self.sound_action(a),
             SettingsAction::SetAudioLimit(mb) => {
                 let old = self.settings.audio_limit_mb;
@@ -1326,6 +1340,7 @@ impl Controller {
         self.bar.begin_recording();
         self.bar.show(BarState::Recording, None);
         self.preview_until = Some(mono_now() + 2.6);
+        self.preview_transcribing = false; // новий показ посеред «розпізнаю» — знову з голосу
     }
 
     /// Кадр смужки: у режимі показу — голос-приклад, потім «розпізнаю» і «готово».

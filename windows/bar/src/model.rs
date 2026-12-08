@@ -11,8 +11,10 @@ pub const BANDS: usize = 28;
 pub const CAPSULE_H: f32 = 40.0;
 /// Розмір панелі смужки на Mac, pt (капсула + місце для тіні й пружини).
 pub const PANEL_SIZE: (f32, f32) = (460.0, 96.0);
-/// Від низу панелі до низу капсули, pt.
+/// Від низу панелі до низу капсули, pt (і від краю екрана до капсули: вгорі — від верху, у кутку — і збоку).
 pub const CAPSULE_BOTTOM: f32 = 24.0;
+/// У кутку: від бічного краю панелі до капсули, pt (місце для тіні).
+pub const CAPSULE_SIDE: f32 = 20.0;
 
 /// Підпис стану «вставлено».
 pub const DONE_TITLE: &str = "Вставлено";
@@ -62,6 +64,72 @@ impl BarStyle {
 
     pub fn recording_width(self) -> f32 {
         252.0
+    }
+}
+
+/// Де на екрані з'являється смужка (як `BarPlace` у Bar.swift): вгорі чи внизу, ліворуч, посередині чи праворуч.
+/// Типово внизу посередині. У settings.json — "bar_position".
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum BarPlace {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    BottomLeft,
+    #[default]
+    BottomCenter,
+    BottomRight,
+}
+
+impl BarPlace {
+    /// Порядок вибору в налаштуваннях: спершу верхній ряд, потім нижній.
+    pub const ALL: [BarPlace; 6] = [
+        BarPlace::TopLeft,
+        BarPlace::TopCenter,
+        BarPlace::TopRight,
+        BarPlace::BottomLeft,
+        BarPlace::BottomCenter,
+        BarPlace::BottomRight,
+    ];
+
+    /// Назва в settings.json (як `rawValue` у Swift).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BarPlace::TopLeft => "top_left",
+            BarPlace::TopCenter => "top_center",
+            BarPlace::TopRight => "top_right",
+            BarPlace::BottomLeft => "bottom_left",
+            BarPlace::BottomCenter => "bottom_center",
+            BarPlace::BottomRight => "bottom_right",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<BarPlace> {
+        BarPlace::ALL.into_iter().find(|v| v.as_str() == s)
+    }
+
+    /// Українською — показується через переклад.
+    pub fn title(self) -> &'static str {
+        match self {
+            BarPlace::TopLeft => "Вгорі ліворуч",
+            BarPlace::TopCenter => "Вгорі посередині",
+            BarPlace::TopRight => "Вгорі праворуч",
+            BarPlace::BottomLeft => "Внизу ліворуч",
+            BarPlace::BottomCenter => "Внизу посередині",
+            BarPlace::BottomRight => "Внизу праворуч",
+        }
+    }
+
+    pub fn top(self) -> bool {
+        matches!(self, BarPlace::TopLeft | BarPlace::TopCenter | BarPlace::TopRight)
+    }
+
+    /// −1 — ліворуч, 0 — посередині, 1 — праворуч.
+    pub fn column(self) -> i32 {
+        match self {
+            BarPlace::TopLeft | BarPlace::BottomLeft => -1,
+            BarPlace::TopCenter | BarPlace::BottomCenter => 0,
+            BarPlace::TopRight | BarPlace::BottomRight => 1,
+        }
     }
 }
 
@@ -400,6 +468,8 @@ pub struct Look {
 #[derive(Clone)]
 pub struct BarModel {
     pub style: BarStyle,
+    /// де смужка на екрані: до цього краю тулиться капсула, звідти вона з'являється
+    pub place: BarPlace,
     /// початок запису (для часу «0:03» і стрічки)
     pub rec_start: f64,
     pub levels: LevelHistory,
@@ -446,6 +516,7 @@ impl BarModel {
     pub fn with_fonts(fonts: Arc<Fonts>) -> BarModel {
         BarModel {
             style: BarStyle::default(),
+            place: BarPlace::default(),
             rec_start: 0.0,
             levels: LevelHistory::new(),
             spectrum: SpectrumTape::new(),
@@ -579,7 +650,7 @@ impl BarModel {
         }
     }
 
-    /// Поява (пружина знизу), зникнення (стискання вниз), «ні-ні» для помилки.
+    /// Поява (пружина від краю екрана), зникнення (стискання до краю), «ні-ні» для помилки.
     pub fn look(&self, t: f64) -> Look {
         let a = t - self.shown_at;
         let mut scale = 0.62 + 0.38 * spring_ease(a / 0.5);
@@ -599,6 +670,9 @@ impl BarModel {
         {
             let s = t - self.state_at;
             dx = (s * 46.0).sin() * 6.5 * (1.0 - s / 0.5).max(0.0);
+        }
+        if self.place.top() {
+            dy = -dy; // вгорі виїжджає згори і ховається вгору
         }
         Look {
             scale: scale as f32,

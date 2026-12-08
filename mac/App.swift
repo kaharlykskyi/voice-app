@@ -46,6 +46,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var permTimer: Timer?
     private var recTimer: Timer?
     private var previewTimer: Timer?
+    private var previewGen = 0              // новий показ смужки — попередній уже нічого не показує
     private var current: String?               // id диктовки, що записується або розпізнається
     private var live: LiveDictation?           // Dictation поточного запису: звук іде туди вже під час запису
     private var savedClipboard: [NSPasteboardItem]?   // що було в буфері до вставки; повертається після ⌘V
@@ -100,6 +101,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindow = SettingsWindowController(model: settingsModel, lab: soundLab, actions: settingsActions(), update: updateModel)
         bar = BarController()
         bar.model.style = BarStyle(rawValue: settings.style) ?? .wave
+        bar.model.place = BarPlace(rawValue: settings.barPosition) ?? .bottomCenter
         history = HistoryWindowController(store: store, ui: historyUI, actions: historyActions(),
                                           triggerTitle: { [weak self] in self?.trigger.title ?? TriggerKey.anyOption.title })
         history.onClose = { [weak self] in self?.stopPlayback() }
@@ -232,6 +234,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if s.language != settings.language { s.language = settings.language }
         if s.uiLanguage != settings.uiLanguage { s.uiLanguage = settings.uiLanguage }
         if s.style != bar.model.style { s.style = bar.model.style }
+        if s.place != bar.model.place { s.place = bar.model.place }
     }
 
     private func writeState() {
@@ -849,6 +852,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func previewBar() {
         guard phase == .idle else { return }
         stopPreview()
+        previewGen += 1
+        let gen = previewGen
         bar.beginRecording()
         bar.show(.recording)
         let t0 = monoNow()
@@ -862,7 +867,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.stopPreview()
                 self.bar.show(.transcribing)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-                    guard let self, self.phase == .idle else { return }
+                    guard let self, self.phase == .idle, self.previewGen == gen else { return }
                     self.bar.show(.done(wordsLabel(12)), hideAfter: 1.2)
                 }
             }
@@ -1370,6 +1375,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showStyle() { previewBar() }
 
+    /// Обрати місце смужки й одразу показати її там (повторний вибір того самого — просто показати).
+    /// Іде диктовка — смужка просто переїжджає; інакше ховається одразу й з'являється на новому місці.
+    private func applyPlace(_ p: BarPlace) {
+        if p != bar.model.place {
+            settings.barPosition = p.rawValue
+            settings.save()
+            if phase == .idle { bar.hideNow() }
+            bar.setPlace(p)
+            log("місце смужки: \(p.rawValue)")
+        }
+        previewBar()
+        refresh()
+    }
+
     /// «Звуки» — вікно налаштувань на розділі звуків: послухати всі набори й обрати.
     @objc private func openSounds() {
         DispatchQueue.main.async { [weak self] in self?.openSettings(.sounds) }
@@ -1420,6 +1439,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         a.setUILanguage = { [weak self] l in self?.applyUILanguage(l) }
         a.setStyle = { [weak self] s in self?.applyStyle(s) }
+        a.setPlace = { [weak self] p in self?.applyPlace(p) }
         a.setAudioLimit = { [weak self] mb in self?.applyAudioLimit(mb) }
         a.deleteAudio = { [weak self] in self?.deleteAudio() }
         a.setLaunchAtLogin = { [weak self] on in self?.applyLaunchAtLogin(on) }

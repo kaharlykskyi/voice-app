@@ -10,7 +10,7 @@ use voice_bar::tiny_skia::{
     Color, GradientStop, LinearGradient, Paint, Pixmap, PixmapPaint, Point, Rect, SpreadMode,
     Transform,
 };
-use voice_bar::{BarModel, BarRenderer, BarState, BarStyle, BarTint, PANEL_SIZE};
+use voice_bar::{BarModel, BarPlace, BarRenderer, BarState, BarStyle, BarTint, PANEL_SIZE};
 
 fn ua_plural<'a>(n: i64, one: &'a str, few: &'a str, many: &'a str) -> &'a str {
     let (m10, m100) = (n % 10, n % 100);
@@ -101,6 +101,20 @@ fn frames() -> Vec<(String, BarModel, f64)> {
         m.set(BarState::Done(words_text(5)), 0.0, true);
         m.start_hide(1.0);
         1.1
+    });
+    // місця смужки: капсула тулиться до свого краю (у кутку — і до бічного), вгорі з'являється згори
+    for place in BarPlace::ALL {
+        bar(&format!("p_{}", place.as_str()), &|m| {
+            m.place = place;
+            m.set(BarState::Recording, 0.0, true);
+            m.set(BarState::Done(words_text(23)), 1.0, false);
+            1.6
+        });
+    }
+    bar("p_top_appear", &|m| {
+        m.place = BarPlace::TopLeft;
+        m.set(BarState::Recording, 0.0, true);
+        0.12
     });
     out
 }

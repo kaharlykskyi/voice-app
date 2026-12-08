@@ -222,13 +222,14 @@ func levelFromRMS(_ rms: Float) -> Float {
     return Float(min(1, max(0, (db + 52) / 40)))
 }
 
-/// Типові налаштування — ті, з якими Voice відшліфовано: двічі Option, смужка «Хвиля», звуки «Тихі клацання» на 15 %,
+/// Типові налаштування — ті, з якими Voice відшліфовано: двічі Option, смужка «Хвиля» внизу посередині, звуки «Тихі клацання» на 15 %,
 /// мова диктовки й інтерфейсу — українська, записи — до 300 МБ.
 /// Нова установка стартує саме з них; settings.json з'являється, щойно щось змінили в налаштуваннях.
 /// Незнайомі значення в settings.json → типові.
 struct Settings {
     var trigger = "opt"        // див. TriggerKey
     var style = "wave"         // див. BarStyle
+    var barPosition = BarPlace.bottomCenter.rawValue   // де з'являється смужка, див. BarPlace
     var soundSet = "ticks"     // див. SoundSet
     var soundVolume = 0.15     // 0…1
     var language = "uk"        // мова диктовки: "uk" — українська, "en" — англійська, "ru" — російська
@@ -244,6 +245,7 @@ struct Settings {
               let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return s }
         if let v = o["trigger"] as? String { s.trigger = v }
         if let v = o["style"] as? String { s.style = v }
+        if let v = o["bar_position"] as? String, BarPlace(rawValue: v) != nil { s.barPosition = v }
         if let v = o["sound_set"] as? String { s.soundSet = v } else if o["sounds"] as? Bool == false { s.soundSet = "off" }
         if let v = (o["sound_volume"] as? NSNumber)?.doubleValue { s.soundVolume = min(1, max(0, v)) }
         if let v = o["language"] as? String, languages.contains(v) { s.language = v }
@@ -257,7 +259,8 @@ struct Settings {
     }
 
     func save() {
-        let text = jobj([("trigger", jstr(trigger)), ("style", jstr(style)), ("sound_set", jstr(soundSet)),
+        let text = jobj([("trigger", jstr(trigger)), ("style", jstr(style)), ("bar_position", jstr(barPosition)),
+                         ("sound_set", jstr(soundSet)),
                          ("sound_volume", jnum(soundVolume, 2)), ("language", jstr(language)),
                          ("ui_language", jstr(uiLanguage)), ("audio_limit_mb", jint(audioLimitMb)),
                          ("credit_usd", jnum(credit?.usd, 2)),

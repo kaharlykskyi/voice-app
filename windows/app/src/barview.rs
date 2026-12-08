@@ -1,7 +1,8 @@
-//! Смужка Voice внизу екрана (як BarController у Swift): стан і анімація — voice-bar, кадр малюється в пікселях
+//! Смужка Voice (як BarController у Swift): стан і анімація — voice-bar, кадр малюється в пікселях
 //! і показується прозорим вікном поверх усього, що не забирає фокус і пропускає клацання.
+//! Де саме — обирають у налаштуваннях (BarPlace): вгорі чи внизу, ліворуч, посередині чи праворуч.
 use crate::platform::{bar_area, Overlay, WorkArea};
-use voice_bar::{BarModel, BarState, BarStyle};
+use voice_bar::{BarModel, BarPlace, BarState, BarStyle, CAPSULE_BOTTOM, CAPSULE_SIDE};
 use voice_core::time::mono_now;
 
 /// Розмір вікна смужки в точках (як barPanelSize на Mac).
@@ -31,6 +32,21 @@ impl BarView {
 
     pub fn set_style(&mut self, id: &str) {
         self.model.style = BarStyle::parse(id).unwrap_or(BarStyle::Wave);
+    }
+
+    /// Нове місце смужки. Якщо її зараз видно (іде диктовка), наступний кадр уже на новому місці.
+    pub fn set_place(&mut self, id: &str) {
+        self.model.place = BarPlace::parse(id).unwrap_or_default();
+    }
+
+    /// Сховати одразу, без анімації: щоб показати знову вже на новому місці.
+    pub fn hide_now(&mut self) {
+        self.hide_at = None;
+        self.out_at = None;
+        self.visible = false;
+        if let Some(o) = self.overlay.as_mut() {
+            o.hide();
+        }
     }
 
     /// Підписи «Вставлено» і «Розпізнаю» мовою інтерфейсу.
@@ -96,11 +112,24 @@ impl BarView {
         let w = (PANEL_W * a.scale).round() as u32;
         let h = (PANEL_H * a.scale).round() as u32;
         let pm = voice_bar::render(&self.model, now, w, h, a.scale);
-        let x = (a.left + a.right) / 2 - w as i32 / 2;
-        let y = a.bottom - h as i32;
+        let (x, y) = origin(self.model.place, a, w as i32, h as i32);
         o.show(x, y, w, h, pm.data());
         true
     }
+}
+
+/// Де вікно смужки (фізичні пікселі) для місця `p` у робочій області (без панелі задач): від краю екрана
+/// до капсули — CAPSULE_BOTTOM і знизу чи згори, і збоку, тож у кутку відступи однакові (як position() у Bar.swift).
+/// Усередині вікна капсула стоїть за CAPSULE_SIDE від бічного краю (voice_bar::place_center).
+fn origin(p: BarPlace, a: WorkArea, w: i32, h: i32) -> (i32, i32) {
+    let inset = ((CAPSULE_BOTTOM - CAPSULE_SIDE) * a.scale).round() as i32;
+    let x = match p.column() {
+        c if c < 0 => a.left + inset,
+        c if c > 0 => a.right - w - inset,
+        _ => (a.left + a.right) / 2 - w / 2,
+    };
+    let y = if p.top() { a.top } else { a.bottom - h };
+    (x, y)
 }
 
 impl Default for BarView {

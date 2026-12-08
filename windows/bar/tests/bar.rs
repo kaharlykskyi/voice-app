@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use voice_bar::sample::{feed_sample, sample_frame, SAMPLE_STEP};
 use voice_bar::{
-    clock, default_center, icons, render, BarModel, BarRenderer, BarState, BarStyle, BarTint,
-    Fonts, SpectrumTape, PANEL_SIZE,
+    clock, default_center, icons, place_center, render, BarModel, BarPlace, BarRenderer, BarState, BarStyle,
+    BarTint, Fonts, SpectrumTape, CAPSULE_SIDE, PANEL_SIZE,
 };
 
 fn alpha_at(pm: &voice_bar::tiny_skia::Pixmap, x: u32, y: u32) -> u8 {
@@ -137,6 +137,36 @@ fn clock_and_center() {
     assert_eq!(clock(125.0), "2:05");
     assert_eq!(default_center(460.0, 96.0), (230.0, 52.0));
     assert_eq!(default_center(260.0, 44.0), (130.0, 22.0));
+}
+
+#[test]
+fn places() {
+    for p in BarPlace::ALL {
+        assert_eq!(BarPlace::parse(p.as_str()), Some(p));
+    }
+    assert_eq!(BarPlace::parse("middle"), None);
+    assert_eq!(BarPlace::default(), BarPlace::BottomCenter);
+
+    let mut m = BarModel::with_fonts(Arc::new(Fonts::empty()));
+    m.show(BarState::Recording, 0.0, false);
+    let t = 5.0; // пружина ширини вже дійшла: 252 pt
+    let w = m.width(t);
+    assert!((w - 252.0).abs() < 0.01);
+    // внизу посередині — як завжди
+    assert_eq!(place_center(&m, t, 460.0, 96.0), default_center(460.0, 96.0));
+    // кути: бік капсули за 20 pt від краю панелі, верх/низ — за 24 pt
+    m.place = BarPlace::TopLeft;
+    let (x, y) = place_center(&m, t, 460.0, 96.0);
+    assert!((x - w / 2.0 - CAPSULE_SIDE).abs() < 0.01 && (y - 44.0).abs() < 0.01);
+    m.place = BarPlace::BottomRight;
+    let (x, y) = place_center(&m, t, 460.0, 96.0);
+    assert!((x + w / 2.0 - (460.0 - CAPSULE_SIDE)).abs() < 0.01 && (y - 52.0).abs() < 0.01);
+    // поява: внизу виїжджає знизу (dy > 0), вгорі — згори (dy < 0)
+    m.place = BarPlace::BottomCenter;
+    m.show(BarState::Recording, 10.0, false);
+    assert!(m.look(10.1).dy > 0.0);
+    m.place = BarPlace::TopCenter;
+    assert!(m.look(10.1).dy < 0.0);
 }
 
 fn panel_px(scale: f32) -> (u32, u32) {

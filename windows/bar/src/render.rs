@@ -7,7 +7,7 @@
 use crate::blur::blur_mask;
 use crate::icons::{draw_icon, rrect};
 use crate::model::{
-    BarModel, BarState, BarStyle, LevelHistory, SpectrumTape, CAPSULE_BOTTOM, CAPSULE_H,
+    BarModel, BarState, BarStyle, LevelHistory, SpectrumTape, CAPSULE_BOTTOM, CAPSULE_H, CAPSULE_SIDE,
     TEXT_SIZE, TIMER_SIZE,
 };
 use crate::palette::{clamp01, colors, ease_out, glow, Rgb};
@@ -73,12 +73,27 @@ pub fn default_center(w: f32, h: f32) -> (f32, f32) {
     (w / 2.0, (h - CAPSULE_BOTTOM - CAPSULE_H / 2.0).max(h / 2.0))
 }
 
+/// Де центр капсули (pt) у полотні `w`×`h` pt для місця смужки (`m.place`, як capsuleCenter у Bar.swift):
+/// капсула тулиться до того краю екрана, де обрано смужку; у кутку її бік стоїть на місці, а ширина
+/// змінюється в бік середини. Внизу посередині — те саме, що [`default_center`].
+pub fn place_center(m: &BarModel, t: f64, w: f32, h: f32) -> (f32, f32) {
+    let (cx, cy) = default_center(w, h);
+    let half = m.width(t) / 2.0;
+    let x = match m.place.column() {
+        c if c < 0 => CAPSULE_SIDE + half,
+        c if c > 0 => w - CAPSULE_SIDE - half,
+        _ => cx,
+    };
+    let y = if m.place.top() { (CAPSULE_BOTTOM + CAPSULE_H / 2.0).min(h / 2.0) } else { cy };
+    (x, y)
+}
+
 thread_local! {
     static RENDERER: RefCell<BarRenderer> = RefCell::new(BarRenderer::new());
 }
 
 /// Кадр у момент `t`: нове полотно `width_px`×`height_px`, `scale` — пікселів на pt (1.0, 1.25, 2.0…).
-/// Капсула стоїть, як на Mac (див. [`default_center`]). Для 60 к/с краще [`BarRenderer::render_into`].
+/// Капсула стоїть, як на Mac (див. [`place_center`]). Для 60 к/с краще [`BarRenderer::render_into`].
 pub fn render(model: &BarModel, t: f64, width_px: u32, height_px: u32, scale: f32) -> Pixmap {
     RENDERER.with(|r| r.borrow_mut().render(model, t, width_px, height_px, scale))
 }
@@ -109,9 +124,9 @@ impl BarRenderer {
         pm
     }
 
-    /// Кадр у готовому полотні (очищує його); капсула — у [`default_center`].
+    /// Кадр у готовому полотні (очищує його); капсула — у [`place_center`].
     pub fn render_into(&mut self, model: &BarModel, t: f64, pm: &mut Pixmap, scale: f32) {
-        let c = default_center(pm.width() as f32 / scale, pm.height() as f32 / scale);
+        let c = place_center(model, t, pm.width() as f32 / scale, pm.height() as f32 / scale);
         self.render_into_at(model, t, pm, scale, c);
     }
 

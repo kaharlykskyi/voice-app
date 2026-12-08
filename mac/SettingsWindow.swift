@@ -1,7 +1,7 @@
 // Вікно «Налаштування» — у тому ж графітовому стилі, що й «Історія». Ліворуч — п'ять розділів
 // (обраний — бурштинова плашка), праворуч — обраний розділ:
 //   Диктовка — ключі AssemblyAI (список: основний і запасні, додати, змінити, видалити), мова диктовки, клавіша, словник;
-//   Вигляд   — мова інтерфейсу, вигляд смужки;
+//   Вигляд   — мова інтерфейсу, вигляд смужки, де вона з'являється (шість місць на маленькому екрані);
 //   Звуки    — усі набори звуків із падами (SoundsSection.swift), гучність; ↑↓ і пробіл;
 //   Записи   — скільки займають, ліміт (найстаріші видаляються самі), видалити всі;
 //   Система  — запуск разом із Маком, оновлення (версія, перевірити, оновити), видалити Voice.
@@ -71,6 +71,7 @@ final class SettingsModel: ObservableObject {
     @Published var vocabularySize = 0
     @Published var uiLanguage = Settings().uiLanguage
     @Published var style = BarStyle(rawValue: Settings().style) ?? .wave
+    @Published var place = BarPlace(rawValue: Settings().barPosition) ?? .bottomCenter
     @Published var audioBytes: Int64 = 0
     @Published var audioFiles = 0
     @Published var audioLimitMb = Settings().audioLimitMb
@@ -88,6 +89,7 @@ struct SettingsActions {
     var openVocabulary: () -> Void = {}
     var setUILanguage: (String) -> Void = { _ in }
     var setStyle: (BarStyle) -> Void = { _ in }
+    var setPlace: (BarPlace) -> Void = { _ in }
     var setAudioLimit: (Int) -> Void = { _ in }
     var deleteAudio: () -> Void = {}
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
@@ -516,7 +518,76 @@ private struct LookSection: View {
                 }
                 .frame(maxWidth: controlWidth)
             }
+            SettingBlock(title: T("Де з'являється смужка"), note: nil) {
+                HStack(alignment: .center, spacing: 18) {
+                    BarPlacePicker(selected: model.place, reduceMotion: model.reduceMotion) { actions.setPlace($0) }
+                        .frame(width: 208, height: 130)
+                    Text(T(model.place.title))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Palette.paper.color.opacity(0.92))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
         }
+    }
+}
+
+/// Де з'являється смужка: маленький екран зі смужкою меню вгорі й шістьма місцями (три вгорі, три внизу).
+/// Обране — бурштинова капсула, під курсором — світліша.
+private struct BarPlacePicker: View {
+    let selected: BarPlace
+    let reduceMotion: Bool
+    let pick: (BarPlace) -> Void
+    @State private var hover: BarPlace?
+
+    private static let menuBar: CGFloat = 9
+
+    var body: some View {
+        let screen = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        VStack(spacing: 0) {
+            Rectangle().fill(Palette.paper.color.opacity(0.07)).frame(height: Self.menuBar)
+            VStack(spacing: 0) {
+                row(Array(BarPlace.allCases.prefix(3)))
+                row(Array(BarPlace.allCases.suffix(3)))
+            }
+        }
+        .background(screen.fill(Palette.paper.color.opacity(0.035)))
+        .clipShape(screen)
+        .overlay(screen.strokeBorder(Palette.paper.color.opacity(0.1)))
+    }
+
+    private func row(_ places: [BarPlace]) -> some View {
+        HStack(spacing: 0) { ForEach(places, id: \.self) { cell($0) } }
+    }
+
+    private func cell(_ p: BarPlace) -> some View {
+        let on = p == selected
+        let color = on ? Palette.amber.color : Palette.paper.color.opacity(hover == p ? 0.42 : 0.16)
+        let align: Alignment
+        switch (p.top, p.column) {
+        case (true, -1): align = .topLeading
+        case (true, 0): align = .top
+        case (true, _): align = .topTrailing
+        case (false, -1): align = .bottomLeading
+        case (false, 0): align = .bottom
+        case (false, _): align = .bottomTrailing
+        }
+        return Button {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82)) { pick(p) }
+        } label: {
+            Capsule()
+                .fill(color)
+                .frame(width: 40, height: 9)
+                .padding(10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: align)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { h in hover = h ? p : (hover == p ? nil : hover) }
+        .help(T(p.title))
+        .accessibilityLabel(T(p.title))
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

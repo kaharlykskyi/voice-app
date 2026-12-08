@@ -1,7 +1,7 @@
 //! Вікно «Налаштування» (як вікно налаштувань на Mac): графітове тло, як у «Історії»; ліворуч — смуга з логотипом,
 //! великою назвою і п'ятьма розділами (обраний — бурштинова капсула), праворуч — назва розділу і його блоки
 //! (заголовок, перемикач чи кнопка, сіра примітка).
-//! Розділи: Диктовка (ключі AssemblyAI, мова, клавіша, словник), Вигляд (мова інтерфейсу, смужка),
+//! Розділи: Диктовка (ключі AssemblyAI, мова, клавіша, словник), Вигляд (мова інтерфейсу, смужка і де вона з'являється),
 //! Звуки (набори, пади, гучність), Записи (скільки зберігати, видалити), Система (запуск, оновлення, видалити Voice).
 //! Ключі — списком у порядку keys.txt (перший основний, решта запасні): у рядку хвіст ключа, позначка перевірки,
 //! «Змінити» (рядок стає полем) і «Видалити» (з підтвердженням у рядку); нижче «Додати ключ».
@@ -14,6 +14,7 @@ use crate::model::{BarStyle, TriggerKey, UpdateView};
 use crate::theme::{op, Palette};
 use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, Id, Layout, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 use egui_phosphor::{fill as phf, regular as ph};
+use voice_bar::BarPlace;
 
 /// Розмір вікна за замовчуванням і найменший (як на Mac).
 pub const WINDOW_SIZE: Vec2 = Vec2::new(780.0, 560.0);
@@ -123,6 +124,8 @@ pub struct SettingsModel {
     pub ui_language: String,
     pub trigger: TriggerKey,
     pub style: BarStyle,
+    /// де з'являється смужка
+    pub place: BarPlace,
     pub vocabulary_size: usize,
     /// скільки займає звук диктовок: байтів, файлів
     pub audio_bytes: u64,
@@ -155,6 +158,7 @@ impl Default for SettingsModel {
             ui_language: "uk".into(),
             trigger: TriggerKey::RIGHT_ALT,
             style: BarStyle::Wave,
+            place: BarPlace::BottomCenter,
             vocabulary_size: 0,
             audio_bytes: 0,
             audio_files: 0,
@@ -200,6 +204,8 @@ pub enum SettingsAction {
     SetUiLanguage(&'static str),
     /// обрано вигляд смужки (або ще раз той самий — показати смужку)
     SetStyle(BarStyle),
+    /// обрано місце смужки (або ще раз те саме — показати смужку)
+    SetPlace(BarPlace),
     Sound(SoundsAction),
     /// новий ліміт звуку, МБ (0 — без обмежень)
     SetAudioLimit(u32),
@@ -584,6 +590,61 @@ fn look(ui: &mut Ui, m: &mut SettingsModel, out: &mut Vec<SettingsAction>) {
             out.push(SettingsAction::SetStyle(BarStyle::by_id(&id)));
         }
     });
+    block(ui, t("Де з'являється смужка"), None, |ui| {
+        if let Some(p) = place_picker(ui, m.place) {
+            out.push(SettingsAction::SetPlace(p));
+        }
+    });
+}
+
+/// Де з'являється смужка: маленький екран із панеллю задач унизу й шістьма місцями (три вгорі, три внизу);
+/// обране — бурштинова капсула, під курсором — світліша; праворуч — назва обраного.
+/// Повертає клік, і по обраному теж (показати смужку ще раз).
+fn place_picker(ui: &mut Ui, selected: BarPlace) -> Option<BarPlace> {
+    const SCREEN: Vec2 = Vec2::new(208.0, 130.0);
+    const TASKBAR: f32 = 9.0;
+    const CAP: Vec2 = Vec2::new(40.0, 9.0);
+    const PAD: f32 = 10.0;
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), SCREEN.y), Sense::hover());
+    let screen = Rect::from_min_size(row.min, SCREEN);
+    let p = ui.painter().clone();
+    p.rect_filled(screen, CornerRadius::same(10), op(Palette::PAPER, 0.035));
+    let bar = Rect::from_min_max(pos2(screen.left(), screen.bottom() - TASKBAR), screen.max);
+    p.rect_filled(bar, CornerRadius { nw: 0, ne: 0, sw: 10, se: 10 }, op(Palette::PAPER, 0.07));
+    let inner = Rect::from_min_max(screen.min, pos2(screen.right(), bar.top()));
+    let cell = vec2(inner.width() / 3.0, inner.height() / 2.0);
+    let mut picked = None;
+    for (i, place) in BarPlace::ALL.into_iter().enumerate() {
+        let c = Rect::from_min_size(
+            pos2(inner.left() + (i % 3) as f32 * cell.x, inner.top() + (i / 3) as f32 * cell.y),
+            cell,
+        );
+        let r = ui.interact(c, Id::unique(("bar-place", i)), Sense::click()).on_hover_text(t(place.title()));
+        let h = hover_t(ui, &r);
+        let x = match place.column() {
+            k if k < 0 => c.left() + PAD,
+            k if k > 0 => c.right() - PAD - CAP.x,
+            _ => c.center().x - CAP.x / 2.0,
+        };
+        let y = if place.top() { c.top() + PAD } else { c.bottom() - PAD - CAP.y };
+        let color = if place == selected { Palette::AMBER } else { op(Palette::PAPER, 0.16 + 0.26 * h) };
+        p.rect_filled(Rect::from_min_size(pos2(x, y), CAP), CornerRadius::from(CAP.y / 2.0), color);
+        if r.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if r.clicked() {
+            picked = Some(place);
+        }
+    }
+    p.rect_stroke(screen, CornerRadius::same(10), Stroke::new(1.0, op(Palette::PAPER, 0.1)), StrokeKind::Inside);
+    p.text(
+        pos2(screen.right() + 18.0, screen.center().y),
+        Align2::LEFT_CENTER,
+        t(selected.title()),
+        font_semi(13.0),
+        op(Palette::PAPER, 0.92),
+    );
+    picked
 }
 
 // MARK: - Записи

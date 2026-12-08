@@ -24,10 +24,10 @@ pub mod sample;
 pub mod text;
 
 pub use model::{
-    BarModel, BarState, BarStyle, BarTint, LevelHistory, Look, SpectrumTape, BANDS, CAPSULE_BOTTOM,
-    CAPSULE_H, DONE_TITLE, PANEL_SIZE, TEXT_SIZE, TIMER_SIZE, TRANSCRIBING_TITLE,
+    BarModel, BarPlace, BarState, BarStyle, BarTint, LevelHistory, Look, SpectrumTape, BANDS, CAPSULE_BOTTOM,
+    CAPSULE_H, CAPSULE_SIDE, DONE_TITLE, PANEL_SIZE, TEXT_SIZE, TIMER_SIZE, TRANSCRIBING_TITLE,
 };
 pub use palette::{colors, Rgb};
-pub use render::{clock, default_center, render, BarRenderer};
+pub use render::{clock, default_center, place_center, render, BarRenderer};
 pub use text::{Face, Fonts, InvalidFont, Weight};
 pub use tiny_skia;

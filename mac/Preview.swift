@@ -179,6 +179,16 @@ private func renderPreviewSet(to dir: String, real: HistoryStore) throws -> [Str
         m.set(.message(icon: "checkmark", tint: .success, title: T("Оновлено до {0}", "1.3.0"), detail: nil), at: 0, appearing: true)
         return 0.8
     }
+    // Місця смужки: капсула тулиться до свого краю екрана (у кутку — і до бічного), вгорі з'являється згори.
+    for p in BarPlace.allCases {
+        try bar("p_\(p.rawValue)") { m in
+            m.place = p
+            m.set(.recording, at: 0, appearing: true)
+            m.set(.done(wordsLabel(23)), at: 1, appearing: false)
+            return 1.6
+        }
+    }
+    try bar("p_top_appear") { m in m.place = .topLeft; m.set(.recording, at: 0, appearing: true); return 0.12 }
 
     // Вікно історії: справжні диктовки + кілька станів, щоб побачити всі види карток.
     var list = Array(real.entries.filter { $0.status != .discarded }.prefix(5))

@@ -62,6 +62,34 @@ enum BarStyle: String, CaseIterable {
     var recordingWidth: CGFloat { 252 }
 }
 
+/// Де на екрані з'являється смужка: вгорі чи внизу, ліворуч, посередині чи праворуч. Типово внизу посередині.
+/// У settings.json: "bar_position". Порядок — як у виборі в налаштуваннях: спершу верхній ряд, потім нижній.
+enum BarPlace: String, CaseIterable {
+    case topLeft = "top_left", topCenter = "top_center", topRight = "top_right"
+    case bottomLeft = "bottom_left", bottomCenter = "bottom_center", bottomRight = "bottom_right"
+
+    var top: Bool { self == .topLeft || self == .topCenter || self == .topRight }
+    /// −1 — ліворуч, 0 — посередині, 1 — праворуч.
+    var column: Int {
+        switch self {
+        case .topLeft, .bottomLeft: return -1
+        case .topCenter, .bottomCenter: return 0
+        case .topRight, .bottomRight: return 1
+        }
+    }
+    /// Українською — показується через T().
+    var title: String {
+        switch self {
+        case .topLeft: return "Вгорі ліворуч"
+        case .topCenter: return "Вгорі посередині"
+        case .topRight: return "Вгорі праворуч"
+        case .bottomLeft: return "Внизу ліворуч"
+        case .bottomCenter: return "Внизу посередині"
+        case .bottomRight: return "Внизу праворуч"
+        }
+    }
+}
+
 enum BarTint { case success, warning, neutral, accent }
 
 enum BarState: Equatable {
@@ -236,6 +264,7 @@ final class BarModel: ObservableObject {
     /// Анімація йде, лише поки смужку видно.
     @Published var running = false
     var style: BarStyle = .tape
+    var place: BarPlace = .bottomCenter
     private(set) var state: BarState = .recording
     private(set) var stateAt = 0.0
     private(set) var shownAt = -10.0
@@ -268,6 +297,15 @@ final class BarModel: ObservableObject {
 
     func width(at t: Double) -> CGFloat { wFrom + (wTo - wFrom) * CGFloat(springEase((t - wAt) / 0.5)) }
 
+    /// Середина капсули в панелі (y — донизу) за ширини w. Капсула тулиться до того краю екрана, де обрано смужку:
+    /// у кутку її бік стоїть на місці, а ширина змінюється в бік середини екрана.
+    func capsuleCenter(width w: CGFloat) -> CGPoint {
+        let W = barPanelSize.width, H = barPanelSize.height
+        let x = place.column < 0 ? capsuleSide + w / 2 : place.column > 0 ? W - capsuleSide - w / 2 : W / 2
+        let y = place.top ? capsuleEdge + capsuleH / 2 : H - capsuleEdge - capsuleH / 2
+        return CGPoint(x: x, y: y)
+    }
+
     static func textWidth(_ s: String, _ f: NSFont) -> CGFloat {
         ceil((s as NSString).size(withAttributes: [.font: f]).width)
     }
@@ -286,7 +324,7 @@ final class BarModel: ObservableObject {
         }
     }
 
-    /// Поява (пружина знизу), зникнення (стискання вниз), «ні-ні» для помилки.
+    /// Поява (пружина від краю екрана), зникнення (стискання до краю), «ні-ні» для помилки.
     func look(at t: Double) -> (scale: CGFloat, alpha: Double, dx: CGFloat, dy: CGFloat) {
         let a = t - shownAt
         var scale = 0.62 + 0.38 * CGFloat(springEase(a / 0.5))
@@ -303,6 +341,7 @@ final class BarModel: ObservableObject {
             let s = t - stateAt
             dx = CGFloat(sin(s * 46) * 6.5 * max(0, 1 - s / 0.5))
         }
+        if place.top { dy = -dy }                                        // вгорі виїжджає згори і ховається вгору
         return (scale, alpha, dx, dy)
     }
 }
@@ -311,7 +350,8 @@ final class BarModel: ObservableObject {
 
 let barPanelSize = CGSize(width: 460, height: 96)
 private let capsuleH: CGFloat = 40
-private let capsuleBottom: CGFloat = 24        // від низу панелі до низу капсули
+private let capsuleEdge: CGFloat = 24          // від краю панелі, що біля краю екрана (низ чи верх), до капсули
+private let capsuleSide: CGFloat = 20          // у кутку: від бічного краю панелі до капсули (місце для тіні)
 
 struct BarFrame: View {
     let model: BarModel
@@ -319,11 +359,12 @@ struct BarFrame: View {
 
     var body: some View {
         let look = model.look(at: t)
+        let c = model.capsuleCenter(width: model.width(at: t))
         Canvas { ctx, size in
             BarPainter(m: model, t: t, size: size).paint(&ctx)
         }
         .frame(width: barPanelSize.width, height: barPanelSize.height)
-        .scaleEffect(look.scale, anchor: UnitPoint(x: 0.5, y: (barPanelSize.height - capsuleBottom - capsuleH / 2) / barPanelSize.height))
+        .scaleEffect(look.scale, anchor: UnitPoint(x: c.x / barPanelSize.width, y: c.y / barPanelSize.height))
         .offset(x: look.dx, y: look.dy)
         .opacity(look.alpha)
     }
@@ -347,7 +388,8 @@ private struct BarPainter {
 
     func paint(_ ctx: inout GraphicsContext) {
         let w = m.width(at: t), H = capsuleH
-        ctx.translateBy(x: size.width / 2, y: size.height - capsuleBottom - H / 2)
+        let center = m.capsuleCenter(width: w)
+        ctx.translateBy(x: center.x, y: center.y)
         let r = CGRect(x: -w / 2, y: -H / 2, width: w, height: H)
         let shape = Path(roundedRect: r, cornerRadius: H / 2)
 
@@ -658,6 +700,21 @@ final class BarController {
         }
     }
 
+    /// Нове місце смужки. Якщо її зараз видно (іде диктовка), переставити одразу.
+    func setPlace(_ p: BarPlace) {
+        guard p != model.place else { return }
+        model.place = p
+        if panel.isVisible { position() }
+    }
+
+    /// Сховати одразу, без анімації: щоб показати знову вже на новому місці.
+    func hideNow() {
+        hideWork?.cancel(); hideWork = nil
+        outWork?.cancel(); outWork = nil
+        panel.orderOut(nil)
+        model.running = false
+    }
+
     func hide() {
         hideWork?.cancel(); hideWork = nil
         guard panel.isVisible, !model.hiding else { return }
@@ -670,9 +727,15 @@ final class BarController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: w)
     }
 
+    /// Панель біля обраного краю екрана (без смужки меню і Dock). Від краю екрана до капсули — capsuleEdge
+    /// і знизу чи згори, і збоку, тож у кутку відступи однакові.
     private func position() {
         guard let vf = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
-        panel.setFrame(NSRect(x: (vf.midX - barPanelSize.width / 2).rounded(), y: vf.minY,
-                              width: barPanelSize.width, height: barPanelSize.height), display: false)
+        let W = barPanelSize.width, H = barPanelSize.height, p = model.place
+        let x = p.column < 0 ? vf.minX + capsuleEdge - capsuleSide
+              : p.column > 0 ? vf.maxX - capsuleEdge + capsuleSide - W
+              : vf.midX - W / 2
+        let y = p.top ? vf.maxY - H : vf.minY
+        panel.setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: W, height: H), display: false)
     }
 }
