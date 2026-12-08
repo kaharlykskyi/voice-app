@@ -442,17 +442,20 @@ fn log_stale(vk: u32) {
         return;
     }
     STALE_LOGGED_AT.store(now.to_bits(), Ordering::Relaxed);
-    let name = match vk {
-        VK_SHIFT_L => "лівий Shift",
-        VK_SHIFT_R => "правий Shift",
-        VK_CTRL_L => "лівий Ctrl",
-        VK_CTRL_R => "правий Ctrl",
-        VK_ALT_L => "лівий Alt",
-        VK_ALT_R => "правий Alt",
-        VK_WIN_L | VK_WIN_R => "Win",
-        _ => "модифікатор",
-    };
-    log_later(format!("клавіші: {name} уже відпущено, але відпускання до Voice не дійшло, скинуто"));
+    // назва клавіші — лише для журналу (усередині log_later: перевірка перекладів її не шукає)
+    log_later(format!(
+        "клавіші: {} уже відпущено, але відпускання до Voice не дійшло, скинуто",
+        match vk {
+            VK_SHIFT_L => "лівий Shift",
+            VK_SHIFT_R => "правий Shift",
+            VK_CTRL_L => "лівий Ctrl",
+            VK_CTRL_R => "правий Ctrl",
+            VK_ALT_L => "лівий Alt",
+            VK_ALT_R => "правий Alt",
+            VK_WIN_L | VK_WIN_R => "Win",
+            _ => "модифікатор",
+        }
+    ));
 }
 
 /// true — подію проковтнути. `own` — натискання, яке підкинув сам Voice.

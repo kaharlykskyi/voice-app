@@ -346,7 +346,7 @@ mod tests {
 }
 
 /// Пошук текстів у коді для перевірки перекладів (лише в тестах): усі українські рядки в app/src, крім журналу
-/// (`vlog!`), коментарів, самого i18n.rs і кількох нетекстових (NOT_UI); `plural(n, "a", "b", "c")` — ключ «a|b|c».
+/// (`vlog!`, `log`, `log_later`), коментарів, самого i18n.rs і кількох нетекстових (NOT_UI); `plural(n, "a", "b", "c")` — ключ «a|b|c».
 #[cfg(test)]
 pub mod tests_support {
     use super::*;
@@ -524,7 +524,7 @@ pub mod tests_support {
                 continue;
             }
             if ch == '(' {
-                if (last_word == "vlog!" || last_word == "log") && log_at.is_none() {
+                if (last_word == "vlog!" || last_word == "log" || last_word == "log_later") && log_at.is_none() {
                     log_at = Some(depth);
                 }
                 if (last_word == "plural" || last_word == "plural_in") && plural_at.is_none() {
